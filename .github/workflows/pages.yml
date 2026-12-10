@@ -1,8 +1,11 @@
 # Publishes the phone app (the pwa/ folder only) to GitHub Pages:
 #   https://kosinix.github.io/nicplayer/
 #
-# Runs on every push to master that changes pwa/ (or this file), and by hand
-# from the Actions tab. Repository setting needed once:
+# Runs on every push to master that changes pwa/ (or this file, or the version
+# script), and by hand from the Actions tab.
+#
+# Before uploading, the short commit id is written into pwa/sw.js
+# (APP_VERSION), so phones see every deploy as a new version (see pwa/sw.js). Repository setting needed once:
 #   Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
 #
 # Action versions checked 2026-12-11 (latest releases): checkout v7,
@@ -16,6 +19,7 @@ on:
     paths:
       - 'pwa/**'
       - '.github/workflows/pages.yml'
+      - 'scripts/stamp-pwa-version.js'
   workflow_dispatch:
 
 permissions:
@@ -37,6 +41,10 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
+
+      # Node comes preinstalled on the runner; the script has no dependencies.
+      - name: Write the version into the service worker
+        run: node scripts/stamp-pwa-version.js pwa "${GITHUB_SHA::7}"
 
       - name: Set up GitHub Pages
         uses: actions/configure-pages@v6

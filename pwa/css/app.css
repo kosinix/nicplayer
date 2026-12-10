@@ -123,6 +123,32 @@ p {
   color: var(--accent);
 }
 
+/* ---------- "A new version is ready" bar (above the mini player) ---------- */
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  background: var(--panel-raised);
+  border-top: 1px solid var(--accent);
+  color: var(--text);
+}
+
+.update-banner svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.update-banner-text {
+  flex: 1;
+  font-weight: 600;
+}
+
+.update-banner-button {
+  min-height: 38px;
+}
+
 /* ---------- Buttons and inputs ---------- */
 
 .button {
@@ -752,4 +778,28 @@ p {
   width: 20px;
   height: 20px;
   accent-color: var(--accent);
+}
+
+/* ---------- Install app ---------- */
+
+.install-button {
+  gap: 10px;
+  min-height: 52px;
+  margin-bottom: 20px;
+  font-size: 17px;
+}
+
+.sheet-instructions {
+  padding: 8px 16px 4px;
+}
+
+.sheet-instructions h2 {
+  margin: 0 0 8px;
+}
+
+/* ---------- Sync screen: app version ---------- */
+
+.app-version {
+  margin-top: 24px;
+  font-size: 13px;
 }

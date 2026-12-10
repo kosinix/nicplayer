@@ -1,6 +1,9 @@
 // Entry point of the phone app: builds the screens, handles the pairing link,
-// registers the service worker.
+// registers the service worker and shows "A new version is ready".
 
+// First, so its "beforeinstallprompt" listener is added before anything else runs.
+import './install-prompt.js';
+import { AppUpdater } from './app-update.js';
 import { createButton, createElement } from './dom.js';
 import { createIcon } from './icons.js';
 import { LibraryStore } from './library-store.js';
@@ -39,14 +42,32 @@ function tabForScreen(screenName) {
   return null;
 }
 
-function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) {
-    return;
-  }
-  navigator.serviceWorker.register('sw.js').catch((error) => {
-    // The app still works online; it just cannot open offline.
-    console.warn('Service worker registration failed:', error);
+/** The "A new version is ready. Restart" bar above the mini player; hidden until a version waits. */
+function createUpdateBanner(updater) {
+  const restartButton = createButton({ className: 'button button-primary update-banner-button', text: 'Restart' });
+  const banner = createElement('div', { className: 'update-banner', attributes: { role: 'status', hidden: '' } }, [
+    createIcon('download', 20),
+    createElement('span', { className: 'update-banner-text', text: 'A new version is ready.' }),
+    restartButton,
+  ]);
+
+  restartButton.addEventListener('click', () => {
+    const isApplying = updater.applyUpdate();
+    if (!isApplying) {
+      // The waiting version is gone (another tab applied it): a plain reload loads it.
+      location.reload();
+      return;
+    }
+    restartButton.disabled = true;
+    restartButton.textContent = 'Restarting…';
   });
+
+  function showIfReady() {
+    banner.hidden = !updater.isUpdateReady;
+  }
+  updater.addEventListener('ready', showIfReady);
+  showIfReady();
+  return banner;
 }
 
 /** Shows a message instead of the app when something it needs is missing. */
@@ -72,7 +93,11 @@ function checkBrowserSupport() {
 }
 
 async function start() {
-  registerServiceWorker();
+  const updater = new AppUpdater();
+  const isReloadingIntoNewVersion = await updater.start();
+  if (isReloadingIntoNewVersion) {
+    return;
+  }
 
   const unsupportedReason = checkBrowserSupport();
   if (unsupportedReason !== null) {
@@ -165,7 +190,7 @@ async function start() {
     syncView.syncNow();
   }
 
-  const context = { store, sync, player, navigate, openPlaylist, startSync };
+  const context = { store, sync, player, navigate, openPlaylist, startSync, updater };
   syncView = createSyncView(context);
   const pairingView = createPairingView({
     ...context,
@@ -198,6 +223,7 @@ async function start() {
 
   const nowPlaying = createNowPlayingView({ player, store });
   const miniPlayer = createMiniPlayer({ player, openNowPlaying: () => nowPlaying.open() });
+  document.getElementById('update-banner-slot').append(createUpdateBanner(updater));
   document.getElementById('mini-player-slot').append(miniPlayer.element);
   document.body.append(nowPlaying.element);
 

@@ -58,7 +58,7 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
 | Playlist conflicts | Newer `updatedAt` wins; unknown songs are dropped (Phase 3). |
 | PWA code | Plain ES modules, no bundler/build step; deployed by `.github/workflows/pages.yml` (only `pwa/`) (Phase 4). |
 | PWA storage | OPFS `tracks/<id>.mp3`, `art/<id>.jpg` (temp name → SHA-256 check → `move()`); IndexedDB `nicplayer` with stores `settings`, `tracks`, `pendingEvents`, own small wrapper (Phase 4). |
-| Service worker | App shell only, stale-while-revalidate, bump `CACHE_VERSION` when files change; a test checks the file list (Phase 4). |
+| Service worker | App shell only; cache first per version. The Pages workflow writes the commit id into `sw.js` (`APP_VERSION`), a new version waits for "Restart" (or the next cold start). Keep `SHELL_FILES` complete; a test checks it (Phase 4, versioned updates after Phase 8). |
 | Lock-screen art | `data:` URL with real size; `<img>` uses object URLs (Phase 4). |
 | Sync | One "Sync now": events → playlist edits → manifest → deletions → downloads → missing art (Phase 5). |
 | Resumable downloads | Streamed into `tracks/<id>.mp3.partial` (commit every 2 MB), `Range: bytes=<size>-` when the record's `partialSha256` matches (Phase 5). |
@@ -376,10 +376,17 @@ The real-phone check (install, pairing, Local Network Access prompt, lock screen
 quiet check banner, resumed download, phone playlists) passed on 2026-12-11. For a later real-phone check,
 repeat the same steps: push, Pages deploy, firewall rule, scan the QR code, then exercise the new feature.
 
-### 11.2 Phase 8: done
+### 11.2 Phase 8: done (plus Install app and versioned updates)
 The owner's check passed on 2026-12-11: the installed app opened the existing library, "Add firewall rule" fixed the
 blocked state, the phone synced without pairing again, Update yt-dlp worked. To ship a change to the installed app:
 `cd desktop && npm run dist`, then run `desktop/dist/nicplayer-setup-<version>.exe` over the old install.
+
+**After Phase 8, built 2026-12-11 (completed.MD, "After Phase 8"):** a prominent "Install app" button on the
+phone, and updates that arrive one whole version at a time with "A new version is ready. Restart". Verified in
+desktop Chrome; the **real-phone check** is still to do: push (the Pages workflow writes the version), open the
+app on the phone (the old worker is replaced at once; the next launch runs the new version, Sync screen shows
+"App version: <commit>"); in Chrome (not the installed app) tap Install app → Chrome's dialog; then push any
+small PWA change and check that the banner appears and Restart loads it.
 
 **Next:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
 (§11.3), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).

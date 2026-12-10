@@ -9,6 +9,7 @@ import { formatArtist, formatBytes, formatDate, formatDuration, formatTimeAgo } 
 import { describeLocalNetworkPermission, queryLocalNetworkPermission } from '../local-network-permission.js';
 import { countPendingEvents, getSetting } from '../database.js';
 import { createArtwork, showToast } from '../ui-parts.js';
+import { createInstallButton } from '../install-prompt.js';
 
 function plural(count, singular, pluralWord) {
   if (count === 1) {
@@ -39,7 +40,18 @@ function describeSummary(summary) {
   return `Sync finished: ${sentence}.`;
 }
 
-export function createSyncView({ store, sync, navigate }) {
+/** The line at the bottom of the Sync screen: which version of the app is running. */
+export function describeAppVersion(version) {
+  if (version === null) {
+    return 'App version: unknown';
+  }
+  if (version === 'dev') {
+    return 'App version: development copy';
+  }
+  return `App version: ${version}`;
+}
+
+export function createSyncView({ store, sync, navigate, updater }) {
   // Computer card
   const computerName = createElement('div', { className: 'card-title' });
   const computerDetails = createElement('div', { className: 'muted' });
@@ -90,8 +102,11 @@ export function createSyncView({ store, sync, navigate }) {
     store.setRemoveDeletedSongs(removeDeletedCheckbox.checked);
   });
 
+  const versionText = createElement('p', { className: 'muted app-version', text: describeAppVersion(null) });
+
   const element = createElement('section', { className: 'screen', attributes: { 'aria-label': 'Sync' } }, [
     createElement('h1', { text: 'Sync' }),
+    createInstallButton(),
     createElement('div', { className: 'card' }, [computerName, computerDetails, lastSyncElement, syncButton]),
     errorBox,
     progressBox,
@@ -113,6 +128,7 @@ export function createSyncView({ store, sync, navigate }) {
     ]),
     keptOffSection,
     createButton({ className: 'button button-link', text: 'Pair a different computer', onClick: () => navigate('welcome') }),
+    versionText,
   ]);
 
   async function syncNow() {
@@ -370,9 +386,15 @@ export function createSyncView({ store, sync, navigate }) {
   store.addEventListener('change', render);
   sync.addEventListener('change', render);
 
+  async function renderVersion() {
+    const version = await updater.getVersion();
+    versionText.textContent = describeAppVersion(version);
+  }
+
   function onShow() {
     render();
     renderPhoneDetails();
+    renderVersion();
   }
 
   return { element, onShow, syncNow };

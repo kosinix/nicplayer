@@ -463,7 +463,7 @@ pwa/
 - **Deploy:** GitHub Actions publishes only `pwa/`. All paths relative (served under `/nicplayer/`).
 - **Icons:** drawn as SVG (amber note on dark), PNGs rendered once with Electron and committed.
 - **Service worker:** app shell only, versioned cache (`CACHE_VERSION`), stale-while-revalidate: a new
-  deploy appears on the second launch. Same-origin GETs inside the scope only; never LAN, never music.
+  deploy appears on the second launch. (Replaced after Phase 8 by per-version caches and a Restart banner.) Same-origin GETs inside the scope only; never LAN, never music.
   A test fails if a file in `pwa/` is missing from the list.
 - **Pairing:** the link opens a "Pair this phone" screen with a name box (default "Android phone"); the
   **Pair** tap is the user gesture Chrome wants for the LNA prompt. Hosts must be private IPv4 or `.local`.
@@ -752,3 +752,83 @@ desktop/
   in "Windows Defender Firewall with Advanced Security" if wanted).
 - The installer is large (279 MB) because of the full ffmpeg/ffprobe builds; a smaller build could come later.
 - **YouTube's bot check** with parallel downloads (carried over).
+
+---
+
+## After Phase 8: "Install app" button and versioned PWA updates (built 2026-12-11; real-phone check pending)
+
+**Asked by the owner:** a prominent "Install app" button with an icon in the phone app, and a clear answer to
+"what happens when a newer version is on GitHub Pages".
+
+**What happened before (the problem):** the worker served each file from the cache and refreshed it in the
+background, file by file. A new deploy showed only on the second launch, silently, and if the first launch ended
+before every file was refreshed, the cache held a mix of old and new files (a new `app.js` importing something an
+old module lacks → blank app). Bumping `CACHE_VERSION` by hand was easy to forget.
+
+**Now:**
+- **Every deploy is a new version.** The Pages workflow runs `node scripts/stamp-pwa-version.js pwa <short sha>`,
+  which writes the commit id into `sw.js` (`const APP_VERSION = 'dev'` in the repository). The script refuses a
+  non-hex version, a missing placeholder and a doubled one, each with its own message.
+- **One whole version at a time.** Each version has its own cache `nicplayer-shell-<version>`, filled completely
+  at install (`cache: 'reload'`), and pages are served from it only ("cache first"). The old cache is deleted when
+  the new version takes over.
+- **"A new version is ready. Restart"** bar above the mini player when a new version has downloaded and waits.
+  Restart → `skip-waiting` → the new worker takes over → the page reloads. Never reloads by itself, so a song is
+  not cut off. A **cold start** with a waiting version applies it before the app is built (5 s limit, then the
+  current version starts anyway).
+- **Update checks** when the app opens (Chrome) and when it comes back to the foreground (`registration.update()`).
+- **Old phones (Phase 4–5 worker):** that page cannot show the bar, so the new worker takes over at once when it
+  finds the old `nicplayer-shell-v1/v2` cache; the next launch runs the new version.
+- **`APP_VERSION === 'dev'`** (local `npm run serve-pwa`): network first, so edits show on reload.
+- **"App version: <commit>"** at the bottom of the Sync screen ("development copy" locally, "unknown" for an old
+  worker).
+- **Install app:** full-width accent button with a download icon at the top of the Welcome, Pair and Sync screens.
+  With Chrome's `beforeinstallprompt` event it opens Chrome's install dialog; without it (dismissed, already
+  installed, other browser, or Chrome refused the dialog) it opens a sheet with the ⋮ menu steps. Hidden inside the
+  installed app (`display-mode: standalone`) and after `appinstalled` (with a toast).
+
+### Installed
+
+Nothing.
+
+### What was built
+
+```
+pwa/sw.js                       APP_VERSION + per-version cache, cache first ('dev': network first),
+                                waits for skip-waiting, takes over at once from the Phase 4-5 worker,
+                                answers get-version
+pwa/js/app-update.js            NEW: AppUpdater (register, cold-start apply, "ready" event, update on
+                                foreground, applyUpdate, getVersion); pure decideStartupUpdate, isWaitingUpdate
+pwa/js/install-prompt.js        NEW: beforeinstallprompt/appinstalled, createInstallButton, instructions sheet;
+                                pure decideInstallButton
+pwa/js/app.js                   AppUpdater instead of the plain register; update bar
+pwa/js/views/pairing-views.js   Install app on Welcome and Pair
+pwa/js/views/sync-view.js       Install app; "App version" line (describeAppVersion)
+pwa/index.html, css/app.css     update bar slot and styles, install button, version line
+scripts/stamp-pwa-version.js    NEW: writes the version into sw.js (used by the workflow)
+.github/workflows/pages.yml     + "Write the version into the service worker" step
+tests/pwa/app-update-and-install.test.js  NEW (4 tests); service-worker.test.js + 3 stamping tests
+```
+
+### How it was tested (desktop Chrome, separate profile, `http://localhost:5180/nicplayer/`)
+
+Copies of `pwa/` served from a scratch folder with `Cache-Control: max-age=600` (like Pages); each "deploy"
+replaced the folder and stamped a new fake commit id; a visible text change marked each version.
+
+| Check | Result |
+|---|---|
+| Old worker (`git archive HEAD pwa`, cache `nicplayer-shell-v2`) → new code `1111111` | ✅ taken over without waiting, v2 cache deleted; after a reload the app runs `1111111` |
+| Deploy `3333333` while the page is open, back to foreground | ✅ new cache filled completely, worker waiting, bar shown; page still shows the old text |
+| Restart | ✅ reload into `3333333`, old cache deleted, bar gone |
+| Deploy `4444444`, then a reload (cold start) with it waiting | ✅ applied before the app was built: `4444444`, one cache |
+| Server stopped, reload | ✅ opens from the cache; the failed update check stays silent |
+| Install app, a real (DevTools Input) click | ✅ Chrome's install dialog path (no fallback sheet, no warning) |
+| Install app, a script click (no user gesture) | Found: Chrome refuses `prompt()` and the event is used up. Fixed: the refusal now opens the menu steps sheet ✅ |
+
+Found while testing: Chrome counts a window covered by other windows as **hidden**, so the foreground check did
+not run; the test Chrome needed `--disable-features=CalculateNativeWinOcclusion`. Correct behavior, not a bug.
+
+`npm run test:pwa`: **57 tests, all passing** (50 before, 7 new). Desktop unchanged.
+
+**Not verifiable on this computer:** the Android install dialog and the installed app's `standalone` mode, and the
+first real Pages deploy with the workflow step. That is the real-phone check in handoff.md §11.2.

@@ -5,6 +5,7 @@
 
 import { createButton, createElement } from '../dom.js';
 import { createIcon } from '../icons.js';
+import { createInstallButton } from '../install-prompt.js';
 import { showToast } from '../ui-parts.js';
 
 const DEFAULT_DEVICE_NAME = 'Android phone';
@@ -23,6 +24,7 @@ export function createWelcomeView({ store, navigate }) {
   const backButton = createButton({ className: 'button button-link', text: 'Back to Sync', onClick: () => navigate('sync') });
 
   const element = createElement('section', { className: 'screen screen-centered', attributes: { 'aria-label': 'Pair with your computer' } }, [
+    createInstallButton(),
     createElement('div', { className: 'welcome-icon' }, [createIcon('music', 40)]),
     createElement('h1', { text: 'Pair with your computer' }),
     createElement('p', { className: 'muted', text: 'nicplayer copies the songs from your computer to this phone, so they play without a connection.' }),
@@ -69,6 +71,7 @@ export function createPairingView({ store, sync, navigate, afterPaired }) {
   ]);
 
   const element = createElement('section', { className: 'screen', attributes: { 'aria-label': 'Pair this phone' } }, [
+    createInstallButton(),
     title,
     hostText,
     replaceWarning,
