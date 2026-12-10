@@ -187,6 +187,18 @@ async function respondNetworkFirst(request) {
   }
 }
 
+// The about page's folder, relative to the app's folder. The Pages workflow puts site/ there.
+const ABOUT_PAGE_FOLDER = 'about';
+
+/** True for "about" (GitHub Pages redirects it to "about/") and anything inside "about/". */
+function isAboutPagePath(pathInsideScope) {
+  if (pathInsideScope === ABOUT_PAGE_FOLDER) {
+    return true;
+  }
+  const isInsideAboutFolder = pathInsideScope.startsWith(`${ABOUT_PAGE_FOLDER}/`);
+  return isInsideAboutFolder;
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') {
@@ -205,6 +217,14 @@ self.addEventListener('fetch', (event) => {
   const scopePath = new URL(self.registration.scope).pathname;
   const isInsideScope = requestUrl.pathname.startsWith(scopePath);
   if (!isInsideScope) {
+    return;
+  }
+
+  // The about page (/nicplayer/about/, from site/) is a normal web page, not part
+  // of the app: without this, a phone with the app installed would get the app's
+  // index.html instead.
+  const pathInsideScope = requestUrl.pathname.slice(scopePath.length);
+  if (isAboutPagePath(pathInsideScope)) {
     return;
   }
 

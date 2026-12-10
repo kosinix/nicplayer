@@ -2,6 +2,7 @@
 // deployed. It serves pwa/ under /nicplayer/, like GitHub Pages does:
 //
 //   npm run serve-pwa            -> http://localhost:5173/nicplayer/
+//                                   and the about page: http://localhost:5173/nicplayer/about/
 //   npm run serve-pwa -- 5200    -> another port
 //
 // http://localhost counts as a secure page in Chrome, so the service worker,
@@ -22,6 +23,9 @@ import { fileURLToPath } from 'node:url';
 const DEFAULT_PORT = 5173;
 const BASE_PATH = '/nicplayer/';
 const pwaDirectory = fileURLToPath(new URL('../pwa/', import.meta.url));
+// The about page (site/), served under /nicplayer/about/ like on GitHub Pages.
+const ABOUT_PATH = `${BASE_PATH}about/`;
+const siteDirectory = fileURLToPath(new URL('../site/', import.meta.url));
 
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -53,15 +57,25 @@ function sendText(response, status, text) {
   response.end(text);
 }
 
-/** Maps a URL path to a file inside pwa/, or null when it is outside it. */
+/**
+ * Maps a URL path to a file, or null when it is outside the folder it belongs to.
+ * /nicplayer/about/... comes from site/ (as the Pages workflow deploys it),
+ * everything else under /nicplayer/ from pwa/.
+ */
 function resolveFilePath(urlPath) {
+  let baseDirectory = pwaDirectory;
   let relativePath = decodeURIComponent(urlPath.slice(BASE_PATH.length));
+  if (urlPath.startsWith(ABOUT_PATH)) {
+    baseDirectory = siteDirectory;
+    relativePath = decodeURIComponent(urlPath.slice(ABOUT_PATH.length));
+  }
+
   if (relativePath === '' || relativePath.endsWith('/')) {
     relativePath += 'index.html';
   }
-  const filePath = normalize(join(pwaDirectory, relativePath));
-  const isInsidePwaDirectory = filePath.startsWith(pwaDirectory) || filePath + sep === pwaDirectory;
-  if (!isInsidePwaDirectory) {
+  const filePath = normalize(join(baseDirectory, relativePath));
+  const isInsideBaseDirectory = filePath.startsWith(baseDirectory) || filePath + sep === baseDirectory;
+  if (!isInsideBaseDirectory) {
     return null;
   }
   return filePath;
@@ -72,6 +86,12 @@ const server = createServer((request, response) => {
 
   if (url.pathname === '/' || url.pathname === '/nicplayer') {
     response.writeHead(302, { Location: BASE_PATH });
+    response.end();
+    return;
+  }
+  // GitHub Pages adds the missing slash too.
+  if (url.pathname === `${BASE_PATH}about`) {
+    response.writeHead(302, { Location: ABOUT_PATH });
     response.end();
     return;
   }

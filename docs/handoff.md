@@ -104,7 +104,8 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
   index.html, manifest.webmanifest, sw.js, /js, /js/views, /css, /fonts, /icons
 /scripts            serve-pwa.js (local static server for the PWA screens)
 /tests/pwa          node --test for the PWA's pure modules (npm run test:pwa)
-/.github/workflows  pages.yml (deploys /pwa)
+/site               the about page, deployed at /nicplayer/about/ next to the PWA
+/.github/workflows  pages.yml (deploys /pwa, plus /site as about/)
 /shared             code shared by both, e.g. the radio queue builder and manifest schema
 /docs               this file and later notes
 ```
@@ -387,6 +388,11 @@ desktop Chrome; the **real-phone check** is still to do: push (the Pages workflo
 app on the phone (the old worker is replaced at once; the next launch runs the new version, Sync screen shows
 "App version: <commit>"); in Chrome (not the installed app) tap Install app → Chrome's dialog; then push any
 small PWA change and check that the banner appears and Restart loads it.
+
+**README and about page (built 2026-12-11, completed.MD "README and the about page"):** `site/` is deployed at
+`https://kosinix.github.io/nicplayer/about/`; `pwa/sw.js` leaves `about/` alone, and the app version now comes from
+the last commit that changed `pwa/`. Owner still to do: the first GitHub Release with the installer, then check the
+page (also on the phone with the app installed) after the push.
 
 **Next:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
 (§11.3), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).

@@ -15,6 +15,18 @@ function createSteps(stepTexts) {
   return createElement('ol', { className: 'steps' }, items);
 }
 
+/**
+ * A link to the about page (site/, deployed at about/). Someone who opens the
+ * app's address on a computer lands on this screen; the about page has the
+ * Windows installer.
+ */
+function createAboutLink() {
+  return createElement('p', { className: 'about-link' }, [
+    createElement('span', { className: 'muted', text: 'Don\'t have nicplayer on your computer yet? ' }),
+    createElement('a', { text: 'Get it for Windows', attributes: { href: 'about/' } }),
+  ]);
+}
+
 // ---------------------------------------------------------------------------
 // Welcome
 // ---------------------------------------------------------------------------
@@ -36,6 +48,7 @@ export function createWelcomeView({ store, navigate }) {
     createElement('p', { className: 'muted', text: 'The phone must be on the same Wi-Fi as the computer.' }),
     pairedNote,
     backButton,
+    createAboutLink(),
   ]);
 
   function onShow() {

@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<!--
+  The nicplayer about page: https://kosinix.github.io/nicplayer/about/
+  Deployed with the phone app by .github/workflows/pages.yml (site/ -> about/).
+  It borrows the app's font and icons with ../ (tests/pwa/about-page.test.js checks they exist).
+  Try it locally: npm run serve-pwa, then http://localhost:5173/nicplayer/about/
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>nicplayer: your music from the computer, offline on your phone</title>
+  <meta name="description" content="Save songs from YouTube as tagged MP3s on your Windows PC, then sync them to your Android phone over Wi-Fi and play them offline. No account, no cloud.">
+  <meta name="theme-color" content="#121316">
+  <meta property="og:title" content="nicplayer">
+  <meta property="og:description" content="Your music from the computer, offline on your phone.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://kosinix.github.io/nicplayer/about/">
+  <meta property="og:image" content="https://kosinix.github.io/nicplayer/icons/icon-512.png">
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="preload" href="../fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+  <header class="top-bar">
+    <div class="container top-bar-inner">
+      <a class="brand" href="#top">
+        <img src="../icons/icon.svg" alt="" width="28" height="28">
+        <span>nicplayer</span>
+      </a>
+      <nav class="top-nav" aria-label="Sections">
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#setup">Setup</a>
+        <a href="#questions">Questions</a>
+        <a href="https://github.com/kosinix/nicplayer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="hero-text">
+          <p class="eyebrow">For Windows and Android</p>
+          <h1>Your music from the computer, <span class="accent">offline on your phone.</span></h1>
+          <p class="lead">
+            Paste a YouTube link on your PC and nicplayer saves it as an MP3 with the title, artist and album art.
+            Your phone copies the songs over your home Wi-Fi and plays them anywhere, without a connection.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="https://github.com/kosinix/nicplayer/releases/latest">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Download for Windows
+            </a>
+            <a class="button button-secondary" href="../">Open the phone app</a>
+          </div>
+          <p class="fine-print">Free · Windows 11, 64-bit · about 280 MB, everything included</p>
+        </div>
+
+        <!-- Drawn with HTML and CSS: an illustration of the two apps, not a screenshot. -->
+        <div class="hero-art" aria-hidden="true">
+          <div class="mock-window">
+            <div class="mock-window-bar"><span></span><span></span><span></span></div>
+            <div class="mock-window-body">
+              <div class="mock-url">youtube.com/watch?v=…<span class="mock-url-button">Download</span></div>
+              <div class="mock-job">
+                <div class="mock-art mock-art-a"></div>
+                <div class="mock-job-text">
+                  <div class="mock-line mock-line-strong">Late Night Drive</div>
+                  <div class="mock-line">Downloading · 64%</div>
+                  <div class="mock-progress"><div style="width: 64%"></div></div>
+                </div>
+              </div>
+              <div class="mock-job">
+                <div class="mock-art mock-art-b"></div>
+                <div class="mock-job-text">
+                  <div class="mock-line mock-line-strong">Paper Lanterns</div>
+                  <div class="mock-line mock-done">Done · added to library</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mock-phone">
+            <div class="mock-phone-screen">
+              <div class="mock-cover mock-art-a"></div>
+              <div class="mock-line mock-line-strong">Late Night Drive</div>
+              <div class="mock-line">Example Artist</div>
+              <div class="mock-seek"><div></div></div>
+              <div class="mock-controls"><span></span><span class="mock-play"></span><span></span></div>
+              <div class="mock-badge">Saved on this phone</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section id="how-it-works" class="section">
+      <div class="container">
+        <h2>How it works</h2>
+        <ol class="step-cards">
+          <li class="step-card">
+            <span class="step-number">1</span>
+            <h3>Paste a link</h3>
+            <p>Copy a YouTube link and press Ctrl+V in nicplayer. You get a high-quality MP3 with the title, artist and square album art. Fix the title or artist first if you like.</p>
+          </li>
+          <li class="step-card">
+            <span class="step-number">2</span>
+            <h3>Pair your phone</h3>
+            <p>Scan the QR code on the computer with your Android phone. Install the phone app straight from Chrome, without an app store.</p>
+          </li>
+          <li class="step-card">
+            <span class="step-number">3</span>
+            <h3>Sync and go</h3>
+            <p>Tap <strong>Sync now</strong> at home. New songs, album art and playlists copy over Wi-Fi, and then everything plays offline.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="section section-alt">
+      <div class="container">
+        <h2>Two apps that work together</h2>
+        <div class="feature-columns">
+          <div class="feature-card">
+            <h3>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 20h8M12 16v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              On your computer
+            </h3>
+            <ul class="feature-list">
+              <li>Downloads in the best audio quality and converts to MP3</li>
+              <li>Fills in the title and artist from the video title, and you can edit them</li>
+              <li>Embeds square album art in the file and saves it as a JPG</li>
+              <li>Up to 3 downloads at once, with live progress</li>
+              <li>A library with search, a built-in player and playlists</li>
+              <li>Updates the downloader with one click when YouTube changes</li>
+            </ul>
+          </div>
+          <div class="feature-card">
+            <h3>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 18h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              On your phone
+            </h3>
+            <ul class="feature-list">
+              <li>Installs from Chrome in one tap, without an app store</li>
+              <li>Plays fully offline from the phone's own storage</li>
+              <li>Lock-screen controls with album art</li>
+              <li>Queue, shuffle and repeat</li>
+              <li>Playlists made on the phone sync back to the computer</li>
+              <li>An interrupted sync picks up where it stopped</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy -->
+    <section class="section">
+      <div class="container">
+        <div class="private-band">
+          <svg class="private-icon" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div>
+            <h2>Your music stays with you</h2>
+            <p>
+              No account, no cloud and no server in between. Your phone talks to your computer directly on your home network.
+              Each phone gets its own key when it pairs, and the computer stores only a fingerprint of it.
+              The firewall rule nicplayer adds opens only to private networks, so public Wi-Fi stays closed.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Setup -->
+    <section id="setup" class="section section-alt">
+      <div class="container">
+        <h2>Set it up in five minutes</h2>
+        <div class="setup-grid">
+          <ol class="setup-steps">
+            <li>
+              <h3>Install on your computer</h3>
+              <p>
+                Download <a href="https://github.com/kosinix/nicplayer/releases/latest">the latest installer</a> and run it.
+                It installs for your user only, without administrator rights.
+              </p>
+              <p class="note">
+                The installer isn't signed yet, so Windows SmartScreen may warn you once.
+                Click <strong>More info</strong>, then <strong>Run anyway</strong>.
+              </p>
+            </li>
+            <li>
+              <h3>Let your phone in</h3>
+              <p>
+                When Windows asks <strong>Allow access?</strong>, choose <strong>Allow</strong> on private networks.
+                If you missed it, open <strong>Phone sync</strong> in nicplayer and click <strong>Add firewall rule</strong>.
+              </p>
+            </li>
+            <li>
+              <h3>Pair and sync</h3>
+              <p>
+                Click <strong>Show pairing QR code</strong> at the bottom of the window and scan it with your phone.
+                Tap <strong>Install app</strong>, then <strong>Sync now</strong>.
+                When Chrome asks about devices on your local network, choose <strong>Allow</strong>.
+              </p>
+            </li>
+          </ol>
+
+          <aside class="requirements" aria-label="What you need">
+            <h3>What you need</h3>
+            <dl>
+              <dt>Computer</dt>
+              <dd>Windows 11, 64-bit</dd>
+              <dt>Phone</dt>
+              <dd>Android with Chrome 142 or newer</dd>
+              <dt>Network</dt>
+              <dd>Both on the same home Wi-Fi when you sync</dd>
+            </dl>
+            <p class="note">
+              Tip: give your computer a fixed address on your router (a "DHCP reservation"),
+              so the phone always finds it.
+            </p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Questions -->
+    <section id="questions" class="section">
+      <div class="container container-narrow">
+        <h2>Questions</h2>
+
+        <details class="question">
+          <summary>Does it work on iPhone?</summary>
+          <p>Not yet. The phone app relies on Chrome for Android (version 142 or newer) to reach your computer on the local network.</p>
+        </details>
+
+        <details class="question">
+          <summary>Does the phone need the internet?</summary>
+          <p>Only to install the app and get app updates. Songs come from your computer over Wi-Fi, and playback is fully offline.</p>
+        </details>
+
+        <details class="question">
+          <summary>Why is the download so big?</summary>
+          <p>
+            It includes everything nicplayer needs, so you don't install anything else:
+            <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> to download,
+            <a href="https://ffmpeg.org/">FFmpeg</a> to convert and tag, and
+            <a href="https://deno.com/">Deno</a>, which yt-dlp uses for some YouTube formats.
+          </p>
+        </details>
+
+        <details class="question">
+          <summary>A download failed. What now?</summary>
+          <p>YouTube changes often. Click <strong>Check for update</strong> in the sidebar to update the downloader, then <strong>Retry</strong>.</p>
+        </details>
+
+        <details class="question">
+          <summary>My phone can't reach the computer.</summary>
+          <p>
+            Check that both are on the same Wi-Fi and that nicplayer is open on the computer.
+            In <strong>Phone sync</strong>, the port should show as open on private networks.
+            If it shows <strong>blocked</strong>, click <strong>Add firewall rule</strong>.
+            If you denied Chrome's local network prompt, the phone app's Sync screen shows how to allow it again.
+          </p>
+        </details>
+
+        <details class="question">
+          <summary>Is it open source?</summary>
+          <p>The code is on <a href="https://github.com/kosinix/nicplayer">GitHub</a>, and so are the build steps if you want to make the installer yourself.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- Closing call to action -->
+    <section class="section closing">
+      <div class="container closing-inner">
+        <img src="../icons/icon-192.png" alt="" width="72" height="72">
+        <h2>Take your music with you</h2>
+        <div class="hero-actions hero-actions-center">
+          <a class="button button-primary" href="https://github.com/kosinix/nicplayer/releases/latest">Download for Windows</a>
+          <a class="button button-secondary" href="../">Open the phone app</a>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>
+        <a href="https://github.com/kosinix/nicplayer">GitHub</a> ·
+        <a href="https://github.com/kosinix/nicplayer/releases">Releases</a> ·
+        <a href="https://github.com/kosinix/nicplayer/issues">Report a problem</a>
+      </p>
+      <p class="footer-note">
+        Built with Electron, yt-dlp, FFmpeg, Deno, better-sqlite3 and the Inter typeface.
+        nicplayer is a personal project for keeping music you're allowed to download.
+        Respect the rights of the people who make it and YouTube's terms of service.
+      </p>
+    </div>
+  </footer>
+
+</body>
+</html>

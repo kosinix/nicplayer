@@ -832,3 +832,61 @@ not run; the test Chrome needed `--disable-features=CalculateNativeWinOcclusion`
 
 **Not verifiable on this computer:** the Android install dialog and the installed app's `standalone` mode, and the
 first real Pages deploy with the workflow step. That is the real-phone check in handoff.md §11.2.
+
+## After Phase 8: README and the about page (built 2026-12-11; first deploy pending)
+
+**Goal (agreed with the owner):** a README with a link to the installer, and a public web page for the app on the
+same GitHub Pages site, without moving the phone app.
+
+### Installed
+
+Nothing.
+
+### What was built
+
+```
+README.md                         NEW: what it does, download link, 3-step setup, troubleshooting, build from source
+site/index.html, site/site.css    NEW: the about page, deployed at https://kosinix.github.io/nicplayer/about/
+                                  (hero with a drawn illustration of both apps, how it works, features, privacy,
+                                  setup, questions). Borrows the app's font and icons with ../ (no copies).
+pwa/sw.js                         leaves "about" and "about/..." to the network (isAboutPagePath); otherwise a phone
+                                  with the app installed would get the app's index.html for the about page
+pwa/js/views/pairing-views.js     Welcome screen: "Don't have nicplayer on your computer yet? Get it for Windows"
+pwa/css/app.css                   .about-link
+.github/workflows/pages.yml       puts pwa/ and site/ (as about/) into _site, then stamps and uploads _site;
+                                  also runs on site/** changes; refuses to deploy if pwa/about exists
+scripts/serve-pwa.js              serves site/ at /nicplayer/about/ (and redirects /nicplayer/about like Pages)
+tests/pwa/about-page.test.js      NEW (4 tests): runs the real sw.js in node:vm and checks which requests it answers;
+                                  no pwa/about folder; every ../ file the page uses exists in pwa/
+```
+
+### Decisions made
+
+- **The phone app stays at `/nicplayer/`.** Installed phones, the QR code (`pwa_url`), CORS and the service worker
+  scope all depend on it. The about page goes at `/nicplayer/about/` instead.
+- **App version = the last commit that changed `pwa/`** (`git log -1 --format=%h -- pwa`, checkout with
+  `fetch-depth: 0`), not the pushed commit. A push that changes only `site/` then keeps the same version, so phones
+  do not show "A new version is ready" for nothing.
+- **The installer goes in a GitHub Release**, not the repository (279 MB, over GitHub's 100 MB file limit). README
+  and page link to `releases/latest`, so the links stay valid for every version.
+- **No screenshots yet:** the hero is drawn in HTML/CSS (made-up song "Late Night Drive" by "Example Artist").
+
+### How it was tested
+
+- `npm run test:pwa`: **61 tests, all passing** (57 before, 4 new). The service worker test fails against the old
+  `sw.js` (checked with `git show HEAD:pwa/sw.js`) and passes with the new one.
+- The workflow's assemble + stamp steps run locally into a scratch folder: `about/index.html`, `about/site.css`
+  next to the app, `APP_VERSION` stamped.
+- `npm run serve-pwa`: `/nicplayer/about/` 200, `/nicplayer/about` → 302 to `about/`, font 200. Screenshots in
+  headless Chrome at 1440 px; at 375 px nothing is wider than the viewport (measured in an iframe).
+
+### Still to do (owner)
+
+1. Create release `v0.1.0` on GitHub and attach `desktop/dist/nicplayer-setup-0.1.0.exe`. Until then the download
+   links lead to an empty Releases page.
+2. Push, then check `https://kosinix.github.io/nicplayer/about/` and, on the phone with the app installed, that
+   the about page opens (not the app).
+3. Before sharing widely: the installer bundles the **GPL** ffmpeg build (yt-dlp/FFmpeg-Builds), so mention its
+   licence and source in the release notes; add a LICENSE file if others may reuse the code; set the repository's
+   description and website (the about page) on GitHub.
+4. Later: real screenshots for the README and the page.
