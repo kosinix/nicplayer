@@ -4,8 +4,8 @@ This document is the full brief for building the app. Read it completely before 
 Design mockups (for the human owner; may not be reachable from your environment):
 https://claude.ai/artifact/G5K6B6ExjNy9Tzn3NLYbMf
 
-> **Status (2026-12-10): Phase 1 is complete. Next up is Phase 2 (desktop UI and player); see §11.**
-> What was built, installed and verified in Phase 1 is in [completed.MD](completed.MD). Read it too:
+> **Status (2026-12-10): Phases 1 and 2 are complete. Next up is Phase 3 (LAN server and pairing); see §11.**
+> What was built, installed and verified so far is in [completed.MD](completed.MD). Read it too:
 > it lists the existing modules and APIs you will build on, and facts about yt-dlp/Electron that
 > were verified the hard way.
 
@@ -45,6 +45,9 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
 | Library folder | Default `Music\nicplayer` (setting `library_directory`). Files: `<videoId>.mp3` + `<videoId>.jpg`. |
 | Database file | `%APPDATA%\nicplayer-desktop\library.db`. |
 | Download concurrency | Setting `max_concurrent_jobs`, default 3. |
+| Desktop UI | Plain ES modules, no framework, no bundler (Phase 2). Text is set with `textContent` only. |
+| Local media in the UI | Custom protocol `nicplayer-media://track/<id>/audio\|art` with HTTP Range (Phase 2). |
+| Deleting a track | Soft delete in the database + MP3/JPG to the Recycle Bin (Phase 2). |
 
 ---
 
@@ -69,8 +72,12 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
     /ytdlp          fetch-info, download-audio, title-parser, youtube-url, output-lines, version
     /ffmpeg         write-tags.js
     /jobs           download-queue.js
+    /media          nicplayer-media:// protocol, byte-range.js (HTTP Range), media-request.js
+    /library        library-service.js (tag edits, delete)
+    /playlists      playlist-service.js, playlist-order.js
+    /settings       settings-service.js
   /src/preload      contextBridge API exposed to the UI (preload.cjs)
-  /src/renderer     UI (HTML/CSS/JS; a light framework like Vue is acceptable)
+  /src/renderer     UI: plain ES modules, no framework/bundler (index.html, css/, fonts/, js/, js/views/)
   /scripts          fetch-binaries.js
   /tests            node --test (run: npm test --workspace desktop)
   /bin              bundled binaries: yt-dlp.exe, ffmpeg.exe, ffprobe.exe, deno.exe (gitignored, fetched by a script)
@@ -98,8 +105,8 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
   `src/main/binaries.js` holds the absolute paths.
 - Deno is passed as `--js-runtimes deno:<absolute path>` (verified flag; a relative path silently fails).
   ffmpeg is passed with `--ffmpeg-location <bin dir>`. Both live in `ytdlp/common-arguments.js`.
-- "Update yt-dlp" button: the backend is ready (`window.nicplayer.updateYtDlp()` runs `yt-dlp --update`,
-  refuses while downloads are running, returns the new version). The button itself is Phase 2.
+- "Update yt-dlp": ✅ "Check for update" in the sidebar and in Settings (`yt-dlp --update`, refused while
+  downloads are running).
 
 ### 5.3 Download flow
 > ✅ **Backend done in Phase 1** (`ytdlp/fetch-info.js`, `ytdlp/download-audio.js`, `jobs/download-queue.js`).
@@ -156,6 +163,10 @@ settings(key PK, value)
 Use soft deletes (`deleted_at`) so the phone learns about deletions during sync.
 
 ### 5.5 Desktop UI (see mockup "Desktop app: Download screen")
+> ✅ **Done in Phase 2** (see completed.MD). The footer's phone/LAN items and "Show pairing QR code" are
+> placeholders (`src/renderer/js/status-bar.js`), and the Phone sync screen is a placeholder
+> (`js/views/phone-sync-view.js`). Phase 3 fills them in.
+
 - Sidebar: Download, Library, Playlists, Phone sync, Settings, and the yt-dlp version with a "Check for update" link.
 - Download screen: URL box, format select (MP3 now), Download button; checkboxes for Embed album art,
   Crop art to square, Save art as JPG, Split "Artist - Title". Below that: the detected-video card with
@@ -276,7 +287,8 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 1. ✅ **Desktop core** (completed 2026-12-10, see completed.MD): binaries script, yt-dlp runner, queue, SQLite.
    *Done when:* pasting a YouTube link produces an MP3 with correct tags, embedded square art, and a
    separate JPG, with live progress, and 3 links queued at once all finish.
-2. **Desktop UI and player**: download screen as in the mockup, library, playback, tag editing, manual playlists.
+2. ✅ **Desktop UI and player** (completed 2026-12-10, see completed.MD): download screen as in the mockup,
+   library, playback, tag editing, manual playlists.
 3. **LAN server and pairing**: endpoints, auth, CORS, firewall rule, QR code.
    *Done when:* `curl` with a device key can fetch the manifest and an MP3 with a Range request.
 4. **PWA shell**: GitHub Pages deploy, install, pairing, OPFS storage, player with Media Session.
@@ -310,35 +322,47 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 
 ---
 
-## 11. Start here: Phase 2 (desktop UI and player)
+## 11. Start here: Phase 3 (LAN server and pairing)
 
-Phase 1 is done; read [completed.MD](completed.MD) first. Then build Phase 2: the download screen as in the
-mockup, library, playback, tag editing and manual playlists (§5.5). As before, propose installs or new
-dependencies and wait for the owner's OK before running them. At the end of the phase, add a Phase 2
-section to completed.MD and update this file for Phase 3.
+Phases 1 and 2 are done; read [completed.MD](completed.MD) first. Then build Phase 3 (§6.1): the LAN server,
+device auth, CORS, the firewall rule and the pairing QR code.
+*Done when:* `curl` with a device key can fetch the manifest and an MP3 with a Range request.
+As before, propose installs or new dependencies and wait for the owner's OK before running them. At the end
+of the phase, add a Phase 3 section to completed.MD and update this file for Phase 4.
 
 **What already exists to build on**
-- `window.nicplayer` (see `src/preload/preload.cjs`): `fetchInfo`, `enqueueDownload`, `cancelJob`, `retryJob`,
-  `listJobs`, `listTracks`, `getYtDlpVersion`, `updateYtDlp`, `onJobProgress`, `onTrackAdded`. Every call
-  resolves to `{ ok: true, ... }` or `{ ok: false, error }`. Add new channels in both `src/main/ipc.js`
-  and `preload.cjs` (the preload cannot import the shared list).
-- `src/renderer/index.html` + `index.js` is a **test harness**, not the design. Replace it. It already shows
-  the patterns to keep: `textContent` only (no `innerHTML` with titles), Ctrl+V anywhere fills the URL box.
-- The renderer is sandboxed with a CSP (`default-src 'self'`, images also from `https://i.ytimg.com`).
+- `src/main/media/byte-range.js`: `parseByteRange(header, fileSize)` → none / range / unsatisfiable. Tested;
+  use it for `GET /tracks/:id/audio`. `media-request.js` `resolveMediaFile(track, id, kind)` has the
+  safety rules for which file a track ID may serve (path from the database, file name `<id>.mp3`/`.jpg`).
+- `media/media-protocol.js` shows the 200/206/416 response headers that the `<audio>` element accepted.
+- Repositories: tracks (`listActive`, `findById`, soft-deleted rows keep `deleted_at` for the manifest),
+  playlists (`listActive`, `listTrackIds`). The manifest needs deleted rows too: add a "list all" query.
+  `devices` and `play_events` tables exist but have no repository functions yet. `neighbors` stays empty until Phase 6.
+- Every change the phone must notice already moves `updated_at` forward (tag edits also change `file_sha256`;
+  playlist song changes touch the playlist).
+- UI placeholders to replace: `src/renderer/js/status-bar.js` (phone status, LAN address, QR button) and
+  `js/views/phone-sync-view.js`.
+- Tests: `node --test` in `desktop/tests`. For a hands-on run without touching the real library, start the
+  app with `NICPLAYER_USER_DATA_DIR=<empty folder>` (see completed.MD, Phase 2).
 
-**Things Phase 2 will need to decide or build (propose before doing):**
-1. **UI approach:** plain ES modules (current) or a light framework like Vue (allowed by §4). Without a
-   bundler the renderer can only import files by relative path, not from `node_modules`.
-2. **Playing local MP3s and showing local JPGs in a sandboxed renderer:** `file://` URLs are blocked by
-   the CSP and are a bad idea anyway. The likely approach is a custom protocol registered in the main
-   process (`protocol.handle`, e.g. `nicplayer-media://track/<id>`) that serves only library files
-   **with HTTP Range support** so seeking works. Verify the current Electron 45 API for
-   `protocol.registerSchemesAsPrivileged` / `protocol.handle` and streaming before relying on it.
-3. **Tag editing:** reuse `ffmpeg/write-tags.js` (source and destination can be the same path: it writes
-   to `.partial`, then renames). Afterwards update `title`, `artist`, `file_sha256`, `file_size`,
-   `updated_at` (the phone re-syncs on sha256 changes).
-4. **Playlists:** repository functions for `playlists` / `playlist_tracks` (soft deletes, `origin = 'desktop'`).
-5. **Settings screen:** library folder, max concurrent jobs, yt-dlp version + "Check for update" (backend ready).
-6. **Inter font:** ship the font files inside the app (no CDN), so the CSP stays `'self'`.
-7. **Queue housekeeping:** there is no "clear finished jobs" yet; the `jobs` table grows forever.
-8. **Footer status bar** items for LAN/phone are Phase 3 data. Show placeholders until then.
+**Things Phase 3 will need to decide or build (propose before doing):**
+1. **HTTP server:** plain `node:http` (no dependency, a handful of routes) or Express. §2 allows either.
+2. **QR code:** needs a library (for example the `qrcode` npm package) unless we write an encoder; check
+   the current version and licence before proposing it.
+3. **Firewall rule** for Private networks only: `netsh advfirewall firewall add rule … profile=private`
+   needs administrator rights (a UAC prompt). Decide with the owner: run it elevated once from the app,
+   or show the command for the owner to run.
+4. **GitHub Pages origin** for CORS and the URL in the QR code: the owner's `<user>.github.io/<repo>` is not
+   known yet. Store it as a setting and ask the owner for the value.
+5. **LAN IP choice:** `os.networkInterfaces()` lists VPN and Hyper-V adapters too. Prefer private IPv4 on
+   the Wi-Fi/Ethernet adapter, and let Settings override it.
+6. **Device keys:** random 32 bytes, store only a SHA-256 hash in `devices.key_hash`; pairing tokens are
+   in memory, single-use, 5 minutes. Add a way to unpair a device in Settings / Phone sync.
+7. **Local Network Access (Chrome 142+):** verify what the server must answer to the preflight now that the
+   older Private Network Access headers were replaced by the permission prompt (§6.2). Verify against
+   current Chrome docs; do not rely on memory.
+8. **POST /playlists and /events** (phone → desktop): decide conflict rules when both sides changed a
+   playlist (for example: newer `updatedAt` wins). Phone-made playlists use `origin = 'phone'`.
+
+**Known issues carried over** (details in completed.MD, Phase 2): yt-dlp error text with non-ASCII
+characters is decoded wrongly (`you�re`); YouTube's bot check can fail several parallel downloads (Retry works).

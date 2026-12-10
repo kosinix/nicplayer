@@ -2,18 +2,40 @@
 // Every handler checks its inputs (the renderer is treated as untrusted) and
 // returns a plain result object ({ ok: true, ... } or { ok: false, error }),
 // so the UI always receives a readable message instead of an exception.
+//
+// Keep IPC_CHANNELS in sync with CHANNELS in src/preload/preload.cjs.
 
-import { ipcMain } from 'electron';
+import { dialog, ipcMain } from 'electron';
 import { fetchVideoInfo } from './ytdlp/fetch-info.js';
 import { getYtDlpVersion, updateYtDlp } from './ytdlp/version.js';
 
 export const IPC_CHANNELS = {
+  // Download
   fetchInfo: 'info:fetch',
   enqueueDownload: 'jobs:enqueue',
   cancelJob: 'jobs:cancel',
   retryJob: 'jobs:retry',
+  dismissJob: 'jobs:dismiss',
+  clearFinishedJobs: 'jobs:clear-finished',
   listJobs: 'jobs:list',
+  // Library
   listTracks: 'tracks:list',
+  updateTrackTags: 'tracks:update-tags',
+  deleteTrack: 'tracks:delete',
+  getLibraryStats: 'library:stats',
+  // Playlists
+  listPlaylists: 'playlists:list',
+  getPlaylist: 'playlists:get',
+  createPlaylist: 'playlists:create',
+  renamePlaylist: 'playlists:rename',
+  deletePlaylist: 'playlists:delete',
+  addTracksToPlaylist: 'playlists:add-tracks',
+  removeTrackFromPlaylist: 'playlists:remove-track',
+  moveTrackInPlaylist: 'playlists:move-track',
+  // Settings and yt-dlp
+  getSettings: 'settings:get',
+  chooseLibraryDirectory: 'settings:choose-library-directory',
+  setMaxConcurrentJobs: 'settings:set-max-concurrent-jobs',
   getYtDlpVersion: 'ytdlp:version',
   updateYtDlp: 'ytdlp:update',
   // main -> renderer events
@@ -25,7 +47,18 @@ function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim() !== '';
 }
 
-export function registerIpcHandlers({ downloadQueue, tracksRepository, getMainWindow }) {
+export function registerIpcHandlers({
+  downloadQueue,
+  tracksRepository,
+  libraryService,
+  playlistService,
+  settingsService,
+  getMainWindow,
+}) {
+  // -------------------------------------------------------------------------
+  // Download
+  // -------------------------------------------------------------------------
+
   ipcMain.handle(IPC_CHANNELS.fetchInfo, async (event, url, options) => {
     if (!isNonEmptyString(url)) {
       return { ok: false, error: 'Paste a YouTube link first.' };
@@ -55,12 +88,114 @@ export function registerIpcHandlers({ downloadQueue, tracksRepository, getMainWi
     return downloadQueue.retry(jobId);
   });
 
+  ipcMain.handle(IPC_CHANNELS.dismissJob, (event, jobId) => {
+    if (!isNonEmptyString(jobId)) {
+      return { ok: false, error: 'No download was specified to remove.' };
+    }
+    return downloadQueue.dismiss(jobId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.clearFinishedJobs, () => {
+    return downloadQueue.clearFinished();
+  });
+
   ipcMain.handle(IPC_CHANNELS.listJobs, () => {
     return { ok: true, jobs: downloadQueue.listJobs() };
   });
 
+  // -------------------------------------------------------------------------
+  // Library
+  // -------------------------------------------------------------------------
+
   ipcMain.handle(IPC_CHANNELS.listTracks, () => {
     return { ok: true, tracks: tracksRepository.listActive() };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.updateTrackTags, async (event, trackId, tags) => {
+    if (!isNonEmptyString(trackId)) {
+      return { ok: false, error: 'No track was specified.' };
+    }
+    return libraryService.updateTrackTags(trackId, tags);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.deleteTrack, async (event, trackId) => {
+    if (!isNonEmptyString(trackId)) {
+      return { ok: false, error: 'No track was specified.' };
+    }
+    return libraryService.deleteTrack(trackId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.getLibraryStats, () => {
+    return libraryService.getLibraryStats();
+  });
+
+  // -------------------------------------------------------------------------
+  // Playlists (the service checks every argument)
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(IPC_CHANNELS.listPlaylists, () => {
+    return playlistService.listPlaylists();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.getPlaylist, (event, playlistId) => {
+    return playlistService.getPlaylist(playlistId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.createPlaylist, (event, name) => {
+    return playlistService.createPlaylist(name);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.renamePlaylist, (event, playlistId, newName) => {
+    return playlistService.renamePlaylist(playlistId, newName);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.deletePlaylist, (event, playlistId) => {
+    return playlistService.deletePlaylist(playlistId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.addTracksToPlaylist, (event, playlistId, trackIds) => {
+    return playlistService.addTracks(playlistId, trackIds);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.removeTrackFromPlaylist, (event, playlistId, index) => {
+    return playlistService.removeTrackAt(playlistId, index);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.moveTrackInPlaylist, (event, playlistId, fromIndex, toIndex) => {
+    return playlistService.moveTrack(playlistId, fromIndex, toIndex);
+  });
+
+  // -------------------------------------------------------------------------
+  // Settings and yt-dlp
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(IPC_CHANNELS.getSettings, () => {
+    return settingsService.getSettings();
+  });
+
+  // The folder picker runs here, in the main process, so the renderer never
+  // sends a path of its own choosing.
+  ipcMain.handle(IPC_CHANNELS.chooseLibraryDirectory, async () => {
+    const mainWindow = getMainWindow();
+    const currentDirectory = settingsService.getLibraryDirectory();
+    const pickerResult = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose the library folder',
+      defaultPath: currentDirectory,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (pickerResult.canceled || pickerResult.filePaths.length === 0) {
+      return { ok: false, cancelled: true, error: 'No folder was chosen.' };
+    }
+    return settingsService.setLibraryDirectory(pickerResult.filePaths[0]);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.setMaxConcurrentJobs, (event, value) => {
+    const result = settingsService.setMaxConcurrentJobs(value);
+    if (result.ok) {
+      // A higher limit may let waiting jobs start right away.
+      downloadQueue.startWaitingJobs();
+    }
+    return result;
   });
 
   ipcMain.handle(IPC_CHANNELS.getYtDlpVersion, () => {
@@ -75,7 +210,10 @@ export function registerIpcHandlers({ downloadQueue, tracksRepository, getMainWi
     return updateYtDlp();
   });
 
+  // -------------------------------------------------------------------------
   // Push queue changes to the window as they happen.
+  // -------------------------------------------------------------------------
+
   function sendToWindow(channel, payload) {
     const mainWindow = getMainWindow();
     if (mainWindow === null || mainWindow.isDestroyed()) {

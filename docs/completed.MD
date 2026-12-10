@@ -126,3 +126,115 @@ npm test --workspace desktop
 
 - Real UI from the mockup (Phase 2). The current page is a test harness.
 - No git commit yet: the repository has no commits so far.
+
+---
+
+## Phase 2: Desktop UI and player (completed 2026-12-10)
+
+**Goal:** the download screen from the mockup, library, playback, tag editing, manual playlists.
+
+**Result, checked in the running app** (Electron 45.7.0, a throwaway data folder, driven through the
+Chrome DevTools Protocol, with screenshots of every screen):
+
+| Check | Result |
+|---|---|
+| Download screen matches the mockup | ✅ URL box, format select, 4 option checkboxes, video card, queue, "Recently added", status bar |
+| Ctrl+V outside a text box | ✅ opens Download, fills the link, fetches info; "Rick Astley - … (Official Video) (4K Remaster)" → Artist "Rick Astley", Title "Never Gonna Give You Up (4K Remaster)" |
+| Edited title is used | ✅ the MP3's tags have the edited title (ffprobe) |
+| Art checkboxes | ✅ all on: 720×720 embedded + JPG; crop off: 480×360 embedded + JPG; embed off + JPG off: no cover, no JPG |
+| Queue: progress, Retry, Clear finished | ✅ (two jobs first failed with YouTube's "confirm you're not a bot" check, then Retry downloaded them) |
+| Playback and seeking | ✅ `<audio>` requests `bytes=0-` → **206**; seeking requests `bytes=5603328-` → **206** with the correct `Content-Range` |
+| Edit title/artist of the song that is **playing** | ✅ file rewritten, new SHA-256 and `updated_at`, cover kept, playback continued, player bar updated |
+| Delete the song that is **playing** | ✅ MP3 + JPG moved to the Recycle Bin, row soft-deleted, removed from its playlist, player moved to the next song |
+| Playlists | ✅ create (from "Add to playlist → New playlist…"), add, duplicate skipped, move up/down, rename, remove, Play |
+| Settings | ✅ library folder shown, "downloads at once" validated (0 refused, 2 saved; queue summary followed) |
+| Space key | ✅ play/pause when no button or text box has focus |
+
+`npm test --workspace desktop`: **81 tests, all passing** (27 from Phase 1, 54 new).
+
+### Installed
+
+| What | Version | Where | How |
+|---|---|---|---|
+| Inter font (`InterVariable.woff2` + OFL licence) | 4.1 (latest release, 2024-11-16) | `desktop/src/renderer/fonts/` | Downloaded `Inter-4.1.zip` from the official [rsms/inter](https://github.com/rsms/inter/releases/tag/v4.1) GitHub release and extracted the two files. SHA-256 of the zip: `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`. GitHub shows no publisher checksum for this release, so it could not be compared. |
+
+No npm packages were added. Nothing was installed globally.
+
+### What was built
+
+```
+desktop/src/main/
+  main.js                        + media protocol, services; NICPLAYER_USER_DATA_DIR (tests only)
+  ipc.js                         + 19 channels (tracks, playlists, settings, jobs)
+  media/byte-range.js            HTTP Range parsing (pure; Phase 3's LAN server can reuse it)
+  media/media-request.js         nicplayer-media:// URL -> file, with the safety checks (pure)
+  media/media-protocol.js        registerSchemesAsPrivileged + protocol.handle, 200/206/416 responses
+  library/library-service.js     tag editing (ffmpeg, re-hash) and delete (Recycle Bin + soft delete)
+  playlists/playlist-order.js    add/remove/move on a list of track IDs (pure)
+  playlists/playlist-service.js  playlist rules (names, duplicates, deleted tracks)
+  settings/settings-service.js   library folder and max concurrent jobs, with validation
+  database/repositories.js       + playlists repository; tracks.updateTags/softDelete/getTotals; jobs.deleteFinished/deleteById
+  jobs/download-queue.js         + art options per job; clearFinished(); dismiss()
+  ytdlp/download-audio.js        + buildAlbumArtArguments() for the 3 art checkboxes
+desktop/src/preload/preload.cjs  window.nicplayer: new calls, plus a `playlists` group
+desktop/src/renderer/
+  index.html                     shell + stricter CSP (no 'unsafe-inline')
+  css/app.css                    all styles (mockup colours, Inter)
+  fonts/                         InterVariable.woff2, Inter-LICENSE.txt
+  js/app.js                      entry: builds everything, navigation, Ctrl+V, Space
+  js/player.js, play-queue.js    <audio> + queue (shuffle, repeat off/all/one, play next), Media Session
+  js/player-bar.js, sidebar.js, status-bar.js
+  js/views/                      download, library, playlists, settings, phone-sync (placeholder)
+  js/track-actions.js, track-components.js, dialogs.js, popup-menu.js, toast.js,
+  js/library-store.js, dom.js, icons.js, format.js
+desktop/tests/                   + byte-range, media-request, playlists, library-service,
+                                   settings-and-options (includes a preload/ipc channel-name check),
+                                   play-queue
+```
+The Phase 1 test page (`src/renderer/index.js`) was removed.
+
+**New preload calls:** `dismissJob`, `clearFinishedJobs`, `updateTrackTags(id, {title, artist})`,
+`deleteTrack(id)`, `getLibraryStats()`, `playlists.{list, get, create, rename, delete, addTracks,
+removeTrackAt, moveTrack}`, `getSettings()`, `chooseLibraryDirectory()`, `setMaxConcurrentJobs(n)`.
+`enqueueDownload` options gained `embedArt`, `cropArtToSquare`, `saveArtAsJpg` (default true).
+
+### Decisions made during Phase 2 (approved by the owner)
+
+- **UI:** plain ES modules, no framework, no bundler. Each screen is created once and hidden/shown.
+- **Local media:** custom scheme `nicplayer-media://track/<id>/audio|art`, privileged as
+  `standard, secure, stream, supportFetchAPI`. The renderer only chooses a video ID; the path comes from
+  the database and its file name must be exactly `<id>.mp3` / `<id>.jpg`. (The proposal said "inside the
+  library folder"; that check was dropped because tracks keep their old paths after the library folder
+  changes. The file-name check plus database lookup is the safety rule.)
+- **Delete:** soft delete in the database, MP3 + JPG to the Recycle Bin (`shell.trashItem`), song removed
+  from playlists (the playlist's `updated_at` moves forward, so the phone will notice).
+- **Inter:** shipped inside the app (variable woff2), no CDN.
+- **Clear finished** removes `done` and `cancelled` jobs; failed ones stay until retried or removed (✕).
+- **Changing the library folder** only affects new downloads, and is refused while downloads run.
+- **Max concurrent jobs:** 1–10.
+- **Reordering playlists:** up/down arrow buttons (keyboard-friendly), not drag and drop.
+- **Footer:** phone, LAN and QR items are placeholders until Phase 3.
+
+### Things found while testing
+
+1. **`fetch()` cannot read `nicplayer-media://` from the page**, by design: the CSP's `connect-src` falls back
+   to `'self'`, and the `file://` page is a different origin. `<audio>` and `<img>` are not affected
+   (they use `media-src` / `img-src`). Range behaviour was therefore verified on the real `<audio>`
+   requests through the DevTools Network domain.
+
+### Verified facts (useful later)
+
+- `protocol.handle` in Electron 45 returns a web `Response`; `Readable.toWeb(createReadStream(path, {start, end}))`
+  works as the body. `stream: true` is what lets `<audio>` seek.
+- On Windows, ffmpeg's `.partial` + `rename` over an MP3 that `<audio>` is streaming works, and
+  `shell.trashItem` can move a file that is being streamed (both tried in the running app).
+- `<dialog>` + `showModal()` gives focus trapping and Escape for free in Electron 45.
+
+### Known issues (not fixed)
+
+- **yt-dlp error text is decoded wrongly** when it has non-ASCII characters: YouTube's "you’re" shows as
+  `you�re` (yt-dlp writes stderr in the Windows code page, we read UTF-8). Phase 1 code; cosmetic. A fix to
+  try: `PYTHONIOENCODING=utf-8` in yt-dlp's environment, then check that `--print` / `-J` output is unchanged.
+- **YouTube's bot check** ("Sign in to confirm you're not a bot") appeared when 3 downloads started at once.
+  Retrying a minute later worked. If it becomes frequent, consider a lower default concurrency or
+  `--cookies-from-browser` (owner's decision).

@@ -22,6 +22,15 @@ import { suggestTitleAndArtist } from '../ytdlp/title-parser.js';
 import { parseYouTubeVideoUrl } from '../ytdlp/youtube-url.js';
 
 const ACTIVE_STATUSES = ['waiting', 'downloading', 'converting'];
+
+// Jobs saved before Phase 2 have no art options: they meant "all on".
+function getArtOptions(jobOptions) {
+  return {
+    embedArt: jobOptions.embedArt !== false,
+    cropArtToSquare: jobOptions.cropArtToSquare !== false,
+    saveArtAsJpg: jobOptions.saveArtAsJpg !== false,
+  };
+}
 const INCOMPLETE_FOLDER_NAME = '.incomplete';
 
 export class DownloadQueue extends EventEmitter {
@@ -63,8 +72,9 @@ export class DownloadQueue extends EventEmitter {
   }
 
   /**
-   * Adds a download. options = { title, artist, splitArtistTitle } (all optional:
-   * empty title/artist are filled from the video title after the download).
+   * Adds a download. options = { title, artist, splitArtistTitle, embedArt,
+   * cropArtToSquare, saveArtAsJpg } (all optional: empty title/artist are filled
+   * from the video title after the download; the art options default to true).
    * Returns { ok: true, job } or { ok: false, error }.
    */
   enqueue(pastedUrl, options = {}) {
@@ -90,6 +100,9 @@ export class DownloadQueue extends EventEmitter {
       title: typeof options.title === 'string' ? options.title.trim() : '',
       artist: typeof options.artist === 'string' ? options.artist.trim() : '',
       splitArtistTitle: options.splitArtistTitle !== false,
+      embedArt: options.embedArt !== false,
+      cropArtToSquare: options.cropArtToSquare !== false,
+      saveArtAsJpg: options.saveArtAsJpg !== false,
     };
 
     const jobId = randomUUID();
@@ -148,6 +161,26 @@ export class DownloadQueue extends EventEmitter {
 
     this.setStatus(jobId, 'waiting', 0, null);
     this.startWaitingJobs();
+    return { ok: true };
+  }
+
+  /** Deletes done and cancelled jobs from the list. Returns { ok: true, deletedCount }. */
+  clearFinished() {
+    const deletedCount = this.jobsRepository.deleteFinished();
+    return { ok: true, deletedCount };
+  }
+
+  /** Removes one failed or cancelled job from the list. Returns { ok } or { ok: false, error }. */
+  dismiss(jobId) {
+    const job = this.jobsRepository.findById(jobId);
+    if (job === null) {
+      return { ok: false, error: 'That download no longer exists.' };
+    }
+    const canDismiss = job.status === 'failed' || job.status === 'cancelled' || job.status === 'done';
+    if (!canDismiss) {
+      return { ok: false, error: `Cancel this download first (it is ${job.status}).` };
+    }
+    this.jobsRepository.deleteById(jobId);
     return { ok: true };
   }
 
@@ -221,6 +254,7 @@ export class DownloadQueue extends EventEmitter {
     const download = startAudioDownload({
       videoUrl: job.url,
       workDirectory,
+      artOptions: getArtOptions(job.options),
       onProgress: (progress) => this.handleDownloadProgress(job.id, progress),
     });
     runningJob.cancelDownload = download.cancel;
@@ -246,10 +280,12 @@ export class DownloadQueue extends EventEmitter {
     const finalMp3Path = path.join(libraryDirectory, `${videoId}.mp3`);
     await writeTitleAndArtist({ sourcePath: downloadResult.filePath, destinationPath: finalMp3Path, title, artist });
 
-    // 4. Move the square JPG next to it (yt-dlp names it <id>.jpg in the work folder).
+    // 4. Move the square JPG next to it (yt-dlp names it <id>.jpg in the work folder),
+    //    unless the user unticked "Save art as JPG".
     const workArtPath = path.join(workDirectory, `${videoId}.jpg`);
     let finalArtPath = null;
-    if (existsSync(workArtPath)) {
+    const keepArtFile = getArtOptions(job.options).saveArtAsJpg;
+    if (keepArtFile && existsSync(workArtPath)) {
       finalArtPath = path.join(libraryDirectory, `${videoId}.jpg`);
       await copyFile(workArtPath, finalArtPath);
     }

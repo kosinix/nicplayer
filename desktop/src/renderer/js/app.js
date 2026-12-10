@@ -1,0 +1,144 @@
+// Entry point of the UI. Runs sandboxed: it can only reach the main process
+// through window.nicplayer (src/preload/preload.cjs).
+//
+// Builds the shared pieces (player, library store, toasts), the sidebar, the
+// player bar, the status bar and the five screens, then shows the Download screen.
+// Every screen is created once and kept, so switching screens keeps scroll
+// position, search text and so on.
+
+import { LibraryStore } from './library-store.js';
+import { Player } from './player.js';
+import { createPlayerBar } from './player-bar.js';
+import { createSidebar } from './sidebar.js';
+import { createStatusBar } from './status-bar.js';
+import { createToaster } from './toast.js';
+import { createDownloadView } from './views/download-view.js';
+import { createLibraryView } from './views/library-view.js';
+import { createPhoneSyncView } from './views/phone-sync-view.js';
+import { createPlaylistsView } from './views/playlists-view.js';
+import { createSettingsView } from './views/settings-view.js';
+
+const api = window.nicplayer;
+
+const toast = createToaster(document.getElementById('toast-area'));
+const player = new Player();
+const library = new LibraryStore(api);
+// App-wide events, e.g. 'playlists-changed'.
+const events = new EventTarget();
+
+const viewContainer = document.getElementById('view-container');
+const views = new Map();
+let activeViewName = null;
+
+function navigate(viewName) {
+  const view = views.get(viewName);
+  if (view === undefined) {
+    return;
+  }
+  for (const [name, otherView] of views) {
+    otherView.element.hidden = name !== viewName;
+  }
+  activeViewName = viewName;
+  sidebar.setActiveView(viewName);
+  viewContainer.scrollTop = 0;
+  view.onShow();
+}
+
+// "Check for update" exists in the sidebar and in Settings; both use this.
+async function checkForYtDlpUpdate() {
+  const result = await api.updateYtDlp();
+  if (result.ok) {
+    sidebar.showYtDlpVersion(`yt-dlp ${result.version}`);
+    toast.info(`yt-dlp is up to date (${result.version}).`);
+  }
+  return result;
+}
+
+const context = { api, player, library, toast, events, navigate, checkForYtDlpUpdate };
+
+const sidebar = createSidebar(document.getElementById('sidebar'), {
+  onNavigate: navigate,
+  onCheckForUpdate: checkForYtDlpUpdate,
+});
+createPlayerBar(document.getElementById('player-bar'), player, { toast });
+createStatusBar(document.getElementById('status-bar'), { api, library });
+
+views.set('download', createDownloadView(context));
+views.set('library', createLibraryView(context));
+views.set('playlists', createPlaylistsView(context));
+views.set('phone', createPhoneSyncView(context));
+views.set('settings', createSettingsView(context));
+for (const view of views.values()) {
+  view.element.hidden = true;
+  viewContainer.append(view.element);
+}
+
+// ---------------------------------------------------------------------------
+// Keyboard and clipboard
+// ---------------------------------------------------------------------------
+
+function isTypingTarget(target) {
+  if (target instanceof HTMLInputElement) {
+    const nonTextTypes = ['checkbox', 'range', 'button', 'radio'];
+    return !nonTextTypes.includes(target.type);
+  }
+  return target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+}
+
+// Ctrl+V anywhere outside a text box: open the Download screen with the link.
+document.addEventListener('paste', (event) => {
+  if (isTypingTarget(event.target)) {
+    return;
+  }
+  const pastedText = event.clipboardData.getData('text').trim();
+  if (pastedText === '') {
+    return;
+  }
+  event.preventDefault();
+  navigate('download');
+  views.get('download').handlePastedText(pastedText);
+});
+
+// Space plays/pauses, unless the user is typing or a button/dialog has focus
+// (Space already "clicks" a focused button).
+document.addEventListener('keydown', (event) => {
+  if (event.key !== ' ') {
+    return;
+  }
+  if (isTypingTarget(event.target)) {
+    return;
+  }
+  const focusIsOnAControl = event.target instanceof HTMLButtonElement;
+  const dialogIsOpen = document.querySelector('dialog[open]') !== null;
+  if (focusIsOnAControl || dialogIsOpen) {
+    return;
+  }
+  event.preventDefault();
+  player.togglePlayPause();
+});
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+
+api.onTrackAdded(() => {
+  library.reload();
+});
+
+async function start() {
+  navigate('download');
+  await library.reload();
+
+  const versionResult = await api.getYtDlpVersion();
+  if (versionResult.ok) {
+    sidebar.showYtDlpVersion(`yt-dlp ${versionResult.version}`);
+  } else {
+    sidebar.showYtDlpVersion('yt-dlp: not available');
+    sidebar.showUpdateMessage(versionResult.error);
+  }
+}
+
+start();
+
+// For debugging in DevTools only.
+window.nicplayerDebug = { player, library, get activeViewName() { return activeViewName; } };

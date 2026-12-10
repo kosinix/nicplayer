@@ -1,18 +1,23 @@
 // Electron main process entry point: opens the database, starts the download
-// queue, registers IPC handlers and opens the window.
+// queue, registers the media protocol and IPC handlers, and opens the window.
 
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findMissingBinaries } from './binaries.js';
 import { openDatabase } from './database/open-database.js';
 import {
   createJobsRepository,
+  createPlaylistsRepository,
   createSettingsRepository,
   createTracksRepository,
 } from './database/repositories.js';
 import { registerIpcHandlers } from './ipc.js';
 import { DownloadQueue } from './jobs/download-queue.js';
+import { createLibraryService } from './library/library-service.js';
+import { handleMediaProtocol, registerMediaSchemeAsPrivileged } from './media/media-protocol.js';
+import { createPlaylistService } from './playlists/playlist-service.js';
+import { createSettingsService } from './settings/settings-service.js';
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 
@@ -21,7 +26,16 @@ const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const preloadPath = path.join(currentDirectory, '..', 'preload', 'preload.cjs');
 const rendererHtmlPath = path.join(currentDirectory, '..', 'renderer', 'index.html');
 
-const DEFAULT_MAX_CONCURRENT_JOBS = 3;
+// Custom schemes must be registered before the app is ready (Electron rule).
+registerMediaSchemeAsPrivileged();
+
+// For testing only: NICPLAYER_USER_DATA_DIR points the app at a throwaway data
+// folder (its own library.db and settings), so tests never touch the real library.
+// Must be set before "ready". Normal starts do not set it.
+const testUserDataDirectory = process.env.NICPLAYER_USER_DATA_DIR;
+if (testUserDataDirectory !== undefined && testUserDataDirectory !== '') {
+  app.setPath('userData', testUserDataDirectory);
+}
 
 let mainWindow = null;
 
@@ -29,7 +43,9 @@ function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
-    backgroundColor: '#111111',
+    minWidth: 900,
+    minHeight: 600,
+    backgroundColor: '#121316',
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
@@ -63,30 +79,40 @@ async function startApplication() {
   const settingsRepository = createSettingsRepository(database);
   const jobsRepository = createJobsRepository(database);
   const tracksRepository = createTracksRepository(database);
+  const playlistsRepository = createPlaylistsRepository(database);
 
-  // Defaults: Music\nicplayer and 3 parallel jobs. Both can be changed in Settings later (Phase 2).
-  const defaultLibraryDirectory = path.join(app.getPath('music'), 'nicplayer');
-  function getLibraryDirectory() {
-    return settingsRepository.get('library_directory', defaultLibraryDirectory);
-  }
-  function getMaxConcurrentJobs() {
-    const storedValue = Number(settingsRepository.get('max_concurrent_jobs', DEFAULT_MAX_CONCURRENT_JOBS));
-    if (Number.isInteger(storedValue) && storedValue >= 1) {
-      return storedValue;
-    }
-    return DEFAULT_MAX_CONCURRENT_JOBS;
-  }
+  // The settings service needs to ask the queue whether jobs are running, and the
+  // queue needs the settings, so the queue is looked up when the question is asked.
+  let downloadQueue = null;
+  const settingsService = createSettingsService({
+    settingsRepository,
+    // Default: Music\nicplayer.
+    defaultLibraryDirectory: path.join(app.getPath('music'), 'nicplayer'),
+    hasRunningJobs: () => downloadQueue !== null && downloadQueue.hasRunningJobs(),
+  });
 
-  const downloadQueue = new DownloadQueue({
+  downloadQueue = new DownloadQueue({
     jobsRepository,
     tracksRepository,
-    getLibraryDirectory,
-    getMaxConcurrentJobs,
+    getLibraryDirectory: settingsService.getLibraryDirectory,
+    getMaxConcurrentJobs: settingsService.getMaxConcurrentJobs,
   });
+
+  const libraryService = createLibraryService({
+    tracksRepository,
+    playlistsRepository,
+    moveFileToTrash: (filePath) => shell.trashItem(filePath),
+  });
+  const playlistService = createPlaylistService({ playlistsRepository, tracksRepository });
+
+  handleMediaProtocol({ tracksRepository });
 
   registerIpcHandlers({
     downloadQueue,
     tracksRepository,
+    libraryService,
+    playlistService,
+    settingsService,
     getMainWindow: () => mainWindow,
   });
 

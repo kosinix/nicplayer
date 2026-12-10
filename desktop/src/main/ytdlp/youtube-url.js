@@ -2,7 +2,7 @@
 // Pure functions: no Electron or file system access, so they are easy to test.
 
 // YouTube video IDs are 11 characters from this alphabet.
-const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+export const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 
 // Hosts that serve the normal "watch?v=<id>" style pages.
 const WATCH_PAGE_HOSTS = new Set([

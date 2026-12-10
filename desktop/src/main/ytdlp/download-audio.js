@@ -36,7 +36,30 @@ export class DownloadCancelledError extends Error {
   }
 }
 
-function buildDownloadArguments(videoUrl, workDirectory) {
+/**
+ * The album-art flags, from the three checkboxes on the Download screen.
+ * artOptions = { embedArt, cropArtToSquare, saveArtAsJpg } (all booleans).
+ */
+export function buildAlbumArtArguments(artOptions) {
+  const needsThumbnail = artOptions.embedArt || artOptions.saveArtAsJpg;
+  if (!needsThumbnail) {
+    return [];
+  }
+
+  const artArguments = [];
+  if (artOptions.embedArt) {
+    artArguments.push('--embed-thumbnail');
+  }
+  // We always write the JPG into the work folder (that is what --embed-thumbnail
+  // reads too). Whether it is kept in the library is decided by the queue.
+  artArguments.push('--write-thumbnail', '--convert-thumbnails', 'jpg');
+  if (artOptions.cropArtToSquare) {
+    artArguments.push('--postprocessor-args', SQUARE_CROP_POSTPROCESSOR_ARGUMENT);
+  }
+  return artArguments;
+}
+
+function buildDownloadArguments(videoUrl, workDirectory, artOptions) {
   const outputTemplate = path.join(workDirectory, '%(id)s.%(ext)s');
   return [
     ...buildCommonYtDlpArguments(),
@@ -46,10 +69,7 @@ function buildDownloadArguments(videoUrl, workDirectory) {
     '--audio-format', 'mp3',
     '--audio-quality', '0',
     '--embed-metadata',
-    '--embed-thumbnail',
-    '--write-thumbnail',
-    '--convert-thumbnails', 'jpg',
-    '--postprocessor-args', SQUARE_CROP_POSTPROCESSOR_ARGUMENT,
+    ...buildAlbumArtArguments(artOptions),
     '--newline',
     '--progress',
     '--progress-delta', '0.5',
@@ -69,8 +89,8 @@ function buildDownloadArguments(videoUrl, workDirectory) {
  *   cancel():   stops yt-dlp and everything it started.
  * onProgress receives { stage: 'downloading' | 'converting', percent, speed, eta }.
  */
-export function startAudioDownload({ videoUrl, workDirectory, onProgress }) {
-  const child = spawn(binaries.ytDlp, buildDownloadArguments(videoUrl, workDirectory), {
+export function startAudioDownload({ videoUrl, workDirectory, artOptions, onProgress }) {
+  const child = spawn(binaries.ytDlp, buildDownloadArguments(videoUrl, workDirectory, artOptions), {
     windowsHide: true,
   });
 
