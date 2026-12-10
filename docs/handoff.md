@@ -4,8 +4,8 @@ This document is the full brief for building the app. Read it completely before 
 Design mockups (for the human owner; may not be reachable from your environment):
 https://claude.ai/artifact/G5K6B6ExjNy9Tzn3NLYbMf
 
-> **Status (2026-12-11): Phases 1–5 are complete (4 and 5 passed the real-phone check). Next up is
-> Phase 6 (Radio v1), §11.**
+> **Status (2026-12-11): Phases 1–5 are complete (4 and 5 passed the real-phone check). Phases 6 and 7
+> (Radio) are deferred by the owner. Next up is Phase 8 (Polish), §11.**
 > What was built, installed and verified so far is in [completed.MD](completed.MD). Read it too:
 > it lists the existing modules and APIs you will build on, and facts about yt-dlp/Electron that
 > were verified the hard way.
@@ -285,6 +285,9 @@ Use soft deletes (`deleted_at`) so the phone learns about deletions during sync.
 
 ## 8. Radio (Spotify-style "similar songs")
 
+> ⏸ **Deferred (owner's decision, 2026-12-11):** Phases 6 and 7 are on hold. Do not build radio features until
+> the owner brings them back. Notes for when it resumes are in §11.3.
+
 ### 8.1 Scoring on the desktop
 For every track, compute a similarity score against every other track and keep the **top 20 neighbors**
 with the reasons. Signals, roughly in priority order:
@@ -325,9 +328,10 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 5. ✅ **Sync engine** (completed 2026-12-11, see completed.MD; real-phone check passed): manifest diff, resumable
    downloads, deletions, playlists both ways, events.
    *Done when:* adding a song on the desktop and tapping Sync now on the phone makes it playable offline.
-6. **Radio v1**: YouTube Mix + same artist, neighbors table, phone queue builder, Radio screens.
-7. **Radio v2+**: Last.fm, audio features, co-play history, suggestions.
-8. **Polish**: permission-denied screen, re-pairing, storage display, error states, packaging the
+6. ⏸ **Radio v1** (deferred by the owner, 2026-12-11): YouTube Mix + same artist, neighbors table, phone queue
+   builder, Radio screens.
+7. ⏸ **Radio v2+** (deferred by the owner, 2026-12-11): Last.fm, audio features, co-play history, suggestions.
+8. **Polish** (next): permission-denied screen, re-pairing, storage display, error states, packaging the
    desktop app as a Windows installer.
 
 ---
@@ -361,7 +365,7 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 
 ---
 
-## 11. Start here: Phase 6 (Radio v1)
+## 11. Start here: Phase 8 (Polish)
 
 Read [completed.MD](completed.MD) first: "The API as built" (Phase 3), Phase 4 and Phase 5.
 
@@ -370,26 +374,34 @@ The real-phone check (install, pairing, Local Network Access prompt, lock screen
 quiet check banner, resumed download, phone playlists) passed on 2026-12-11. For a later real-phone check,
 repeat the same steps: push, Pages deploy, firewall rule, scan the QR code, then exercise the new feature.
 
-### 11.2 Phase 6: Radio v1 (§8)
-*Done when (to propose):* the desktop fills `neighbors` from YouTube Mix + same artist, the manifest carries them,
-and "Start radio" on the phone plays an endless, offline radio queue with the reasons shown.
+### 11.2 Phase 8: Polish (§9)
+Scope from §9: permission-denied screen, re-pairing, storage display, error states, packaging the desktop app
+as a Windows installer. *Done when:* to propose with the owner.
 
-**What already exists:**
-- Tables `neighbors` and `mix_cache` (no repository functions yet); the manifest sends `neighbors: {}`
-  (`desktop/src/main/lan/manifest.js`).
-- `play_events` fill from the phone (play/skip/complete/like, Phase 5); the radio can lower skipped songs.
-- The phone's song sheet (`pwa/js/track-actions.js`) and playlist storage (origin `'radio'` is accepted by
-  `POST /playlists` for "Save as playlist").
+**What already exists (simple versions, Phases 4–5):**
+- Permission help screen (`pwa/js/views/pairing-views.js`, "permission-help"), reached from a Sync error.
+- Re-pairing: "Pair a different computer" on the Sync screen; pairing another host clears the old library.
+- Storage: usage bar, `persist()` result and the remove-deleted setting on the Sync screen.
+- Error messages per kind in `desktop-client.js` / `sync-service.js` (unreachable, timeout, unpaired,
+  permission-denied, storage-full).
+- The desktop runs only from the repository (`npm start`); there is no installer yet.
 
 **To decide or build (propose before doing):**
-1. Where the Mix fetch runs (after each download? a background queue with a limit, given YouTube's bot check?)
-   and how often `mix_cache` is refreshed.
-2. `desktop/src/main/radio/score.js` (one function per signal, weights in one object), top 20 per track.
-3. `/shared/radio-queue.js` inside the deployed `pwa/`: copy it in the workflow, or keep a copy in `pwa/` with a
-   test that keeps them identical (as done for `playlist-order.js` in Phase 5). Store `neighbors` on the phone
-   (new IndexedDB store → database version 3).
-4. Phone screens: "Start radio" in the song sheet, the Radio queue screen with reasons and ✕, Save as playlist,
-   Refresh mix; "Your radios" row on the Playlists tab.
+1. **Windows installer:** which tool (e.g. electron-builder or Electron Forge; verify current versions), NSIS or
+   another target, where `desktop/bin/*` (yt-dlp, ffmpeg, ffprobe, deno) go in the package, how "Check for update"
+   for yt-dlp works when the app is installed under Program Files (write access), app icon, and whether to sign.
+   Installs need the owner's OK.
+2. Firewall rule and the packaged `electron.exe` path (the rule is port-based, so it should still work: verify).
+3. Which phone screens need better empty/error states (now that the owner has used them).
+4. Anything the owner noticed during the real-phone check.
 
-**Known issues carried over:** YouTube's bot check with parallel downloads (Retry works). Unliking is not sent to
-the computer and desktop likes do not reach the phone (manifest has no likes); decide if radio needs them.
+### 11.3 Deferred: Radio (Phases 6–7), notes for later
+- Tables `neighbors` and `mix_cache` exist (no repository functions); the manifest sends `neighbors: {}`
+  (`desktop/src/main/lan/manifest.js`). `play_events` already fill from the phone.
+- Open decisions: when the YouTube Mix fetch runs (bot check!) and how often `mix_cache` is refreshed;
+  `desktop/src/main/radio/score.js` (one function per signal, top 20 per track); how `/shared/radio-queue.js`
+  reaches the deployed `pwa/` (workflow copy, or a copy kept identical by a test as with `playlist-order.js`);
+  phone storage for neighbors (IndexedDB version 3); radio screens (§7.5); likes (unliking is not sent, desktop
+  likes do not reach the phone).
+
+**Known issues carried over:** YouTube's bot check with parallel downloads (Retry works).
