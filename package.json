@@ -2,6 +2,7 @@
   "name": "nicplayer",
   "private": true,
   "description": "Personal music player: Electron desktop app (yt-dlp downloads) + Android PWA synced over the LAN.",
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "desktop",

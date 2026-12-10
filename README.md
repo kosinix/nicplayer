@@ -136,4 +136,13 @@ and the computer stores only a hash of it. The design brief is in [docs/handoff.
 ## Please note
 
 nicplayer is a personal project for keeping music you're allowed to download. Respect the rights of the people who make
-it and YouTube's terms of service.
+it and YouTube's terms of service. You are responsible for what you download with it.
+
+## License
+
+nicplayer's own code is released under the [MIT License](LICENSE).
+
+The Windows installer also bundles other programs, each under its own license: FFmpeg (GPL-3.0), yt-dlp (Unlicense),
+Deno (MIT), better-sqlite3 (MIT), qrcode-generator (MIT) and the Inter font (SIL OFL 1.1). Their full texts and where
+to get FFmpeg's source are in [desktop/licenses/](desktop/licenses/THIRD-PARTY-NOTICES.txt). The installed app keeps
+them in its `resources\licenses` folder.

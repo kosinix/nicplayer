@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Electron desktop app: downloads YouTube audio with yt-dlp, converts to MP3, serves the library to the phone.",
+  "license": "MIT",
   "author": "kosinix",
   "type": "module",
   "main": "src/main/main.js",

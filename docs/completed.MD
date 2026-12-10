@@ -886,7 +886,21 @@ tests/pwa/about-page.test.js      NEW (4 tests): runs the real sw.js in node:vm 
    links lead to an empty Releases page.
 2. Push, then check `https://kosinix.github.io/nicplayer/about/` and, on the phone with the app installed, that
    the about page opens (not the app).
-3. Before sharing widely: the installer bundles the **GPL** ffmpeg build (yt-dlp/FFmpeg-Builds), so mention its
-   licence and source in the release notes; add a LICENSE file if others may reuse the code; set the repository's
-   description and website (the about page) on GitHub.
+3. Before sharing widely: set the repository's description and website (the about page) on GitHub, and in the
+   release notes mention that the installer bundles the **GPL** FFmpeg build (notices are in the installer now,
+   see "Licensing" below).
 4. Later: real screenshots for the README and the page.
+
+## Licensing
+
+- nicplayer is **MIT** (`LICENSE` at the root, `"license": "MIT"` in the three package.json files). The bundled
+  programs run as separate processes, so the GPL FFmpeg build does not force GPL on nicplayer's own code.
+- `desktop/licenses/` holds `THIRD-PARTY-NOTICES.txt` and the full license texts for FFmpeg (GPL-3.0), yt-dlp
+  (Unlicense), Deno, better-sqlite3, qrcode-generator (MIT) and Inter (OFL 1.1). Texts were taken from gnu.org, each
+  project's repository, or `node_modules`. The FFmpeg notice says where its source is (exact commit from
+  `bin/versions.json`).
+- electron-builder copies them to `resources/licenses/` and the root `LICENSE` to `resources/LICENSE.txt`.
+- Inter's license already sat next to the font files (`fonts/Inter-LICENSE.txt` in the desktop renderer and the
+  PWA); the installer notices now carry a copy too.
+- `desktop/tests/licenses.test.js` (4 tests) fails if a bundled program has no notice, a referenced license file is
+  missing, or the builder config stops shipping them.

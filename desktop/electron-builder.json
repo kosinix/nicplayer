@@ -20,6 +20,14 @@
       "from": "bin",
       "to": "bin",
       "filter": ["yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe", "versions.json"]
+    },
+    {
+      "from": "licenses",
+      "to": "licenses"
+    },
+    {
+      "from": "../LICENSE",
+      "to": "LICENSE.txt"
     }
   ],
   "asar": true,
