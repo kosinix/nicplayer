@@ -634,7 +634,7 @@ As in Phase 4 (§ "How it was tested"), plus:
 
 ---
 
-## Phase 8: Polish (built 2026-12-11; owner check pending)
+## Phase 8: Polish (completed 2026-12-11)
 
 **Goal:** package the desktop app as a Windows installer. Phases 6 and 7 (Radio) were deferred by the owner. The
 owner had no notes on the phone screens from the real-phone check, so the phone side was left as it is.
@@ -643,8 +643,15 @@ owner had no notes on the phone screens from the real-phone check, so the phone 
 and starts from the Start menu; the installed app opens the existing library and can download a song; "Update
 yt-dlp" and the firewall check work; the phone syncs with the installed app without pairing again.
 
-**Status:** built and verified on this computer with a **throwaway** data folder (below). The checks that need the
-owner's real library, a UAC prompt and the phone are listed in handoff.md §11.
+**Status:** built and verified on this computer with a **throwaway** data folder (below), then checked by the owner
+on 2026-12-11 with the real library and the phone (all passed):
+
+| Owner check | Result |
+|---|---|
+| Installed app from the Start menu opens the existing library | ✅ |
+| Firewall: "blocked" → **Add firewall rule** → Yes | ✅ "Port 8787 is open on private networks." Afterwards: the "nicplayer LAN server" port rule (Allow, Private, enabled) and two **Allow** rules for the installed `nicplayer.exe`, no Block rules left |
+| Phone Sync now with the installed app, no new pairing | ✅ |
+| Update yt-dlp | ✅ |
 
 | Check | Result |
 |---|---|
@@ -710,8 +717,10 @@ desktop/
   `Get-NetFirewallApplicationFilter -Program <exe> | Get-NetFirewallRule | Where Inbound | Where Block |
   Disable-NetFirewallRule` in the same elevated PowerShell (one UAC prompt). Disabled, not deleted, so Windows
   has a rule for the program and should not ask "Allow access?" again. Verified without admin rights: the command
-  parses with no errors and its selection finds exactly the two Block rules. **Not yet run elevated** (it needs the
-  owner to answer the UAC prompt).
+  parses with no errors and its selection finds exactly the two Block rules. Run elevated in the owner's check:
+  passed. Observed afterwards: the exe's two rules were **Allow** (enabled), not disabled Block rules; most likely
+  Windows asked "Allow access?" again and the owner allowed it. Either way the app is reachable; not investigated
+  further.
 
 ### Verified facts (useful later)
 
@@ -741,8 +750,5 @@ desktop/
 
 - Firewall clutter from testing: Allow rules for `desktop\dist\win-unpacked\nicplayer.exe` (harmless; delete them
   in "Windows Defender Firewall with Advanced Security" if wanted).
-- The "nicplayer LAN server" port rule is **not present** on this computer right now (the check said "missing" with
-  the old code too). The phone worked in the real-phone check probably through Windows' Allow rules for
-  `electron.exe`. The installed app needs the port rule: click "Add firewall rule" once.
 - The installer is large (279 MB) because of the full ffmpeg/ffprobe builds; a smaller build could come later.
 - **YouTube's bot check** with parallel downloads (carried over).

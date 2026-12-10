@@ -5,8 +5,8 @@ Design mockups (for the human owner; may not be reachable from your environment)
 https://claude.ai/artifact/G5K6B6ExjNy9Tzn3NLYbMf
 
 > **Status (2026-12-11): Phases 1–5 are complete (4 and 5 passed the real-phone check). Phases 6 and 7
-> (Radio) are deferred by the owner. Phase 8 (Polish: the Windows installer) is built and verified on a throwaway
-> data folder; the owner's check is next, §11.**
+> (Radio) are deferred by the owner. Phase 8 (Polish: the Windows installer) is complete (owner check passed).
+> Every phase is done except Radio; ask the owner what comes next, §11.**
 > What was built, installed and verified so far is in [completed.MD](completed.MD). Read it too:
 > it lists the existing modules and APIs you will build on, and facts about yt-dlp/Electron that
 > were verified the hard way.
@@ -332,7 +332,7 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 6. ⏸ **Radio v1** (deferred by the owner, 2026-12-11): YouTube Mix + same artist, neighbors table, phone queue
    builder, Radio screens.
 7. ⏸ **Radio v2+** (deferred by the owner, 2026-12-11): Last.fm, audio features, co-play history, suggestions.
-8. **Polish** (built 2026-12-11, see completed.MD; owner check pending, §11): Windows installer
+8. ✅ **Polish** (completed 2026-12-11, see completed.MD; owner check passed): Windows installer
    (`npm run dist`), "Add firewall rule" also turns off block rules on the app. The phone screens were left as
    they are (the owner had no notes from the real-phone check).
 
@@ -367,7 +367,7 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 
 ---
 
-## 11. Start here: the owner's check of Phase 8, then what's next
+## 11. Start here: what's next
 
 Read [completed.MD](completed.MD) first: Phase 8 (and "The API as built" in Phase 3 if you touch the LAN side).
 
@@ -376,21 +376,12 @@ The real-phone check (install, pairing, Local Network Access prompt, lock screen
 quiet check banner, resumed download, phone playlists) passed on 2026-12-11. For a later real-phone check,
 repeat the same steps: push, Pages deploy, firewall rule, scan the QR code, then exercise the new feature.
 
-### 11.2 Phase 8: the owner's check
-The installer is built (`cd desktop && npm run dist` → `desktop/dist/nicplayer-setup-0.1.0.exe`) and nicplayer
-0.1.0 is already installed on this computer (`%LOCALAPPDATA%\Programs\nicplayer-desktop`). Steps for the owner:
-1. Close any `npm start` copy, then open **nicplayer** from the Start menu. It must show the existing library
-   (it uses the same `%APPDATA%\nicplayer-desktop` data folder as `npm start`).
-2. Phone sync screen → **Check** the firewall: expect "blocked" (Windows added Block rules for the installed exe).
-   Click **Add firewall rule**, answer Yes to the Windows prompt; expect "Port 8787 is open on private networks."
-   (This is the first elevated run of the new block-rule step.)
-3. On the phone: Sync now, without pairing again. Then download one song on the desktop and sync it.
-4. Settings → Update yt-dlp.
+### 11.2 Phase 8: done
+The owner's check passed on 2026-12-11: the installed app opened the existing library, "Add firewall rule" fixed the
+blocked state, the phone synced without pairing again, Update yt-dlp worked. To ship a change to the installed app:
+`cd desktop && npm run dist`, then run `desktop/dist/nicplayer-setup-<version>.exe` over the old install.
 
-If all pass, mark Phase 8 complete in §9 and completed.MD. Rebuild the installer after any code change
-(`npm run dist`) and install it over the old one (no uninstall needed).
-
-**After Phase 8:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
+**Next:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
 (§11.3), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).
 
 ### 11.3 Deferred: Radio (Phases 6–7), notes for later
