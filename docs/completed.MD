@@ -379,13 +379,15 @@ All responses except files are JSON; errors are `{ "error": "<readable message>"
 
 ---
 
-## Phase 4: PWA shell (built 2026-12-11; real-phone check pending)
+## Phase 4: PWA shell (completed 2026-12-11)
 
 **Goal:** the installable phone app on GitHub Pages: pairing from the QR link, OPFS storage, and a player
 with lock-screen controls.
 
-**Status:** built and verified end to end **on this computer** (below). Still to do with the owner: push,
-enable Pages, then the real-phone check (install, scan the QR code, Local Network Access prompt, lock screen).
+**Status:** verified end to end on this computer (below), then on the owner's Android phone: install, pairing by
+QR code, Local Network Access prompt, playback and lock-screen controls all passed (2026-12-11).
+On the phone, the Sync screen showed the permission name **`"local-network"`** (the first name the app tries),
+and the **album art appears on the lock screen** (the `data:` URL approach works on Android).
 
 **Proposed acceptance criterion (owner OK'd the plan):** the PWA is deployed to `https://kosinix.github.io/nicplayer/`,
 installs from Android Chrome, pairs by scanning the desktop's QR code, downloads at least one track into OPFS
@@ -497,14 +499,15 @@ pwa/
 
 ---
 
-## Phase 5: Sync engine (built 2026-12-11; real-phone check pending)
+## Phase 5: Sync engine (completed 2026-12-11)
 
 **Goal (brief §7.3):** manifest diff, resumable downloads, deletions, playlists both ways, events.
 *Done when:* adding a song on the desktop and tapping Sync now on the phone makes it playable offline.
 
-**Status:** built and verified end to end **on this computer** with the Phase 4 test setup (real desktop app on
-a throwaway data folder, PWA served over HTTPS with the real `https://kosinix.github.io` origin, Chrome driven
-over the DevTools protocol). The real-phone check is still to do, together with Phase 4's (handoff §11.1).
+**Status:** verified end to end on this computer with the Phase 4 test setup (real desktop app on a throwaway
+data folder, PWA served over HTTPS with the real `https://kosinix.github.io` origin, Chrome driven over the
+DevTools protocol), then on the owner's Android phone: the acceptance criterion and the phone-only checks below
+passed (2026-12-11).
 
 | Check | Result |
 |---|---|
@@ -524,10 +527,9 @@ over the DevTools protocol). The real-phone check is still to do, together with 
 The very last change (`LibraryStore.isPlayable()` reads one record instead of building the whole list) was
 covered by the unit tests only, not by another browser run.
 
-**Not verifiable on this computer** (same reason as Phase 4: the test page is "loopback" for Chrome, so Local
-Network Access is never granted, only skipped): the **quiet check when the app opens** (it runs only when the
-permission state is already `granted`, so here it never ran). Check on the phone that the "N new songs · Sync
-now" banner appears on opening the app without a tap.
+**Not verifiable on this computer** (the test page is "loopback" for Chrome, so Local Network Access is never
+granted, only skipped): the **quiet check when the app opens**. Checked on the phone instead, with the rest of
+the real-phone check (all passed).
 
 ### Installed
 

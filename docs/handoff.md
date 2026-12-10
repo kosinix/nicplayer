@@ -4,8 +4,8 @@ This document is the full brief for building the app. Read it completely before 
 Design mockups (for the human owner; may not be reachable from your environment):
 https://claude.ai/artifact/G5K6B6ExjNy9Tzn3NLYbMf
 
-> **Status (2026-12-11): Phases 1–3 are complete. Phases 4 (PWA shell) and 5 (sync engine) are built and
-> verified on the computer; their real-phone check is pending (§11.1). Next up is Phase 6 (Radio v1).**
+> **Status (2026-12-11): Phases 1–5 are complete (4 and 5 passed the real-phone check). Next up is
+> Phase 6 (Radio v1), §11.**
 > What was built, installed and verified so far is in [completed.MD](completed.MD). Read it too:
 > it lists the existing modules and APIs you will build on, and facts about yt-dlp/Electron that
 > were verified the hard way.
@@ -225,8 +225,8 @@ Use soft deletes (`deleted_at`) so the phone learns about deletions during sync.
 - Every fetch to the desktop must pass `{ targetAddressSpace: "local" }`.
 - Run sync **from the page** (the open app), not from the service worker; workers cannot trigger the prompt.
 - Check the permission state with `navigator.permissions.query({ name: "local-network" })` (name verified
-  against the WICG spec in Phase 3; Chromium also accepts the older `"local-network-access"`; check on the
-  real phone which one Chrome 142+ answers) and, if it is denied, show step-by-step instructions for
+  against the WICG spec in Phase 3, and **confirmed on the owner's Android phone**; the app still falls back to
+  the older `"local-network-access"`) and, if it is denied, show step-by-step instructions for
   re-enabling it in Chrome's site settings.
 - Verified in Phase 3: the server needs no special header for this; it is a permission prompt only.
 - Never point `<audio>` at the LAN URL. Always download into local storage first, then play from there.
@@ -320,9 +320,9 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
    library, playback, tag editing, manual playlists.
 3. ✅ **LAN server and pairing** (completed 2026-12-11, see completed.MD): endpoints, auth, CORS, firewall rule, QR code.
    *Done when:* `curl` with a device key can fetch the manifest and an MP3 with a Range request.
-4. 🟡 **PWA shell** (built 2026-12-11, see completed.MD; real-phone check pending): GitHub Pages deploy,
+4. ✅ **PWA shell** (completed 2026-12-11, see completed.MD; real-phone check passed): GitHub Pages deploy,
    install, pairing, OPFS storage, player with Media Session.
-5. 🟡 **Sync engine** (built 2026-12-11, see completed.MD; real-phone check pending): manifest diff, resumable
+5. ✅ **Sync engine** (completed 2026-12-11, see completed.MD; real-phone check passed): manifest diff, resumable
    downloads, deletions, playlists both ways, events.
    *Done when:* adding a song on the desktop and tapping Sync now on the phone makes it playable offline.
 6. **Radio v1**: YouTube Mix + same artist, neighbors table, phone queue builder, Radio screens.
@@ -361,24 +361,14 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 
 ---
 
-## 11. Start here: phone check for Phases 4–5, then Phase 6 (Radio v1)
+## 11. Start here: Phase 6 (Radio v1)
 
 Read [completed.MD](completed.MD) first: "The API as built" (Phase 3), Phase 4 and Phase 5.
 
-### 11.1 Real-phone check (with the owner): finishes Phases 4 and 5
-1. Push `master` (needs the owner's go-ahead) and check that Pages is enabled (Settings → Pages → Source:
-   "GitHub Actions"). Watch the "Deploy PWA to GitHub Pages" run; `https://kosinix.github.io/nicplayer/` should load.
-2. Desktop: **Add firewall rule** on the Phone sync screen (one UAC prompt), then **Check again**.
-3. Phone (Android Chrome 142+, same Wi-Fi): open the PWA, install it, then scan the desktop's pairing QR code,
-   tap **Pair** and allow local network access. The first sync starts by itself.
-4. Phase 4 items: play a song, check the lock screen (title, artist, art, controls), Wi-Fi off, play again.
-   Write down the permission name the Sync screen shows and what Chrome's prompt and denied state look like.
-5. Phase 5 acceptance: download a new song on the desktop, tap **Sync now** on the phone, then play it with Wi-Fi off.
-6. Phase 5 items only a phone can show: close and reopen the app after adding a song on the desktop. Does the
-   "N new songs · Sync now" banner appear **without a tap** (quiet check, runs only when the permission is
-   granted)? Turn Wi-Fi off in the middle of a download, back on, Sync now: it should continue, not restart.
-   Make a playlist on the phone and check it on the desktop.
-7. Fix what is wrong, then mark Phases 4 and 5 ✅ in §9.
+### 11.1 Phases 4 and 5: done
+The real-phone check (install, pairing, Local Network Access prompt, lock screen, Sync now, offline playback,
+quiet check banner, resumed download, phone playlists) passed on 2026-12-11. For a later real-phone check,
+repeat the same steps: push, Pages deploy, firewall rule, scan the QR code, then exercise the new feature.
 
 ### 11.2 Phase 6: Radio v1 (§8)
 *Done when (to propose):* the desktop fills `neighbors` from YouTube Mix + same artist, the manifest carries them,
