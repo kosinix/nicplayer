@@ -1227,3 +1227,100 @@ dialog.app-dialog::backdrop {
 .playlist-track-text {
   min-width: 0;
 }
+
+/* ------------------------------------------------------------------------- */
+/* Phone sync                                                                */
+/* ------------------------------------------------------------------------- */
+
+.status-dot.connected {
+  background: var(--success);
+}
+
+.status-dot.failed {
+  background: var(--danger);
+}
+
+.phone-server-state {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.settings-label {
+  flex: 0 0 200px;
+  color: var(--text-secondary);
+}
+
+.settings-row .text-input:not(.settings-number) {
+  flex: 1 1 280px;
+}
+
+.device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.device-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--panel-quiet);
+}
+
+.device-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-right: auto;
+  font-size: 13px;
+}
+
+.device-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* The QR code needs a white background and quiet zone to scan reliably. */
+.pairing-qr-frame {
+  align-self: center;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
+.pairing-qr-frame.expired {
+  opacity: 0.15;
+}
+
+.pairing-qr {
+  display: block;
+  width: 240px;
+  height: 240px;
+  image-rendering: pixelated;
+}
+
+.pairing-countdown {
+  text-align: center;
+}
+
+.pairing-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pairing-link {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  word-break: break-all;
+  user-select: text;
+  color: var(--text-secondary);
+}
+
+.settings-help:empty {
+  display: none;
+}

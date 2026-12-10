@@ -38,9 +38,18 @@ export const IPC_CHANNELS = {
   setMaxConcurrentJobs: 'settings:set-max-concurrent-jobs',
   getYtDlpVersion: 'ytdlp:version',
   updateYtDlp: 'ytdlp:update',
+  // Phone sync (LAN server, pairing, firewall)
+  getPhoneSyncStatus: 'phone:status',
+  createPairingCode: 'phone:create-pairing-code',
+  unpairDevice: 'phone:unpair',
+  setLanSettings: 'phone:set-lan-settings',
+  retryLanServer: 'phone:retry-server',
+  checkFirewall: 'phone:check-firewall',
+  addFirewallRule: 'phone:add-firewall-rule',
   // main -> renderer events
   jobUpdated: 'jobs:updated',
   trackAdded: 'tracks:added',
+  phoneChanged: 'phone:changed',
 };
 
 function isNonEmptyString(value) {
@@ -53,6 +62,8 @@ export function registerIpcHandlers({
   libraryService,
   playlistService,
   settingsService,
+  phoneSyncService,
+  phoneChangeListeners,
   getMainWindow,
 }) {
   // -------------------------------------------------------------------------
@@ -211,6 +222,38 @@ export function registerIpcHandlers({
   });
 
   // -------------------------------------------------------------------------
+  // Phone sync (the service checks every argument)
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(IPC_CHANNELS.getPhoneSyncStatus, () => {
+    return phoneSyncService.getStatus();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.createPairingCode, () => {
+    return phoneSyncService.createPairingCode();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.unpairDevice, (event, deviceId) => {
+    return phoneSyncService.unpairDevice(deviceId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.setLanSettings, (event, changes) => {
+    return phoneSyncService.setLanSettings(changes);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.retryLanServer, () => {
+    return phoneSyncService.retryServer();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.checkFirewall, () => {
+    return phoneSyncService.checkFirewall();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.addFirewallRule, () => {
+    return phoneSyncService.addFirewallRule();
+  });
+
+  // -------------------------------------------------------------------------
   // Push queue changes to the window as they happen.
   // -------------------------------------------------------------------------
 
@@ -224,4 +267,6 @@ export function registerIpcHandlers({
 
   downloadQueue.on('job-updated', (job) => sendToWindow(IPC_CHANNELS.jobUpdated, job));
   downloadQueue.on('track-added', (track) => sendToWindow(IPC_CHANNELS.trackAdded, track));
+  // A phone paired, synced, or sent playlist changes: { type, ... }.
+  phoneChangeListeners.push((change) => sendToWindow(IPC_CHANNELS.phoneChanged, change));
 }

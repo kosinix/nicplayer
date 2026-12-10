@@ -125,6 +125,8 @@ export function createTracksRepository(database) {
   const selectActiveStatement = database.prepare(
     'SELECT * FROM tracks WHERE deleted_at IS NULL ORDER BY added_at DESC',
   );
+  // The phone's manifest needs deleted tracks too, so it can remove its copies.
+  const selectAllStatement = database.prepare('SELECT * FROM tracks ORDER BY added_at DESC');
   // Re-downloading a previously deleted track brings it back (clears deleted_at).
   const upsertStatement = database.prepare(`
     INSERT INTO tracks (id, title, artist, duration_sec, file_path, art_path, file_sha256,
@@ -164,6 +166,10 @@ export function createTracksRepository(database) {
     },
     listActive() {
       return selectActiveStatement.all().map(trackFromRow);
+    },
+    /** Every track, including soft-deleted ones (deletedAt is set on those). */
+    listAll() {
+      return selectAllStatement.all().map(trackFromRow);
     },
     upsert(track) {
       upsertStatement.run({ ...track, now: nowIsoString() });
@@ -219,6 +225,13 @@ export function createPlaylistsRepository(database) {
     'UPDATE playlists SET deleted_at = @now, updated_at = @now WHERE id = @id',
   );
   const touchStatement = database.prepare('UPDATE playlists SET updated_at = @now WHERE id = @id');
+  // The phone's manifest needs deleted playlists too.
+  const selectAllStatement = database.prepare('SELECT * FROM playlists ORDER BY name COLLATE NOCASE ASC');
+  // Used when the phone's newer version of a playlist wins (see lan/phone-changes.js).
+  // It can also bring back a playlist that was deleted on the desktop.
+  const applyPhoneVersionStatement = database.prepare(`
+    UPDATE playlists SET name = @name, deleted_at = NULL, updated_at = @now WHERE id = @id
+  `);
 
   // Deleted tracks are left out of a playlist's song list.
   const selectTrackIdsStatement = database.prepare(`
@@ -244,6 +257,11 @@ export function createPlaylistsRepository(database) {
     touchStatement.run({ id: playlistId, now: nowIsoString() });
   });
 
+  const applyPhoneVersionTransaction = database.transaction((playlistId, name, trackIds) => {
+    replaceTrackIdsTransaction(playlistId, trackIds);
+    applyPhoneVersionStatement.run({ id: playlistId, name, now: nowIsoString() });
+  });
+
   return {
     create({ id, name, origin }) {
       insertStatement.run({ id, name, origin, now: nowIsoString() });
@@ -257,6 +275,17 @@ export function createPlaylistsRepository(database) {
     },
     listActive() {
       return selectActiveStatement.all().map(playlistFromRow);
+    },
+    /** Every playlist, including soft-deleted ones. */
+    listAll() {
+      return selectAllStatement.all().map(playlistFromRow);
+    },
+    /**
+     * Replaces a playlist's name and songs with the phone's version, in one
+     * transaction, and clears deleted_at.
+     */
+    applyPhoneVersion(id, { name, trackIds }) {
+      applyPhoneVersionTransaction(id, name, trackIds);
     },
     rename(id, name) {
       renameStatement.run({ id, name, now: nowIsoString() });
@@ -276,6 +305,93 @@ export function createPlaylistsRepository(database) {
     listPlaylistIdsContainingTrack(trackId) {
       const rows = selectPlaylistIdsContainingTrackStatement.all(trackId);
       return rows.map((row) => row.playlist_id);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Devices (paired phones)
+// ---------------------------------------------------------------------------
+//
+// Only a SHA-256 hash of each device key is stored (key_hash). The key itself is
+// shown to the phone once, during pairing, and never kept on the desktop.
+
+function deviceFromRow(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    keyHash: row.key_hash,
+    pairedAt: row.paired_at,
+    lastSeenAt: row.last_seen_at,
+  };
+}
+
+export function createDevicesRepository(database) {
+  const insertStatement = database.prepare(`
+    INSERT INTO devices (id, name, key_hash, paired_at, last_seen_at)
+    VALUES (@id, @name, @keyHash, @now, @now)
+  `);
+  const selectByIdStatement = database.prepare('SELECT * FROM devices WHERE id = ?');
+  const selectByKeyHashStatement = database.prepare('SELECT * FROM devices WHERE key_hash = ?');
+  const selectAllStatement = database.prepare('SELECT * FROM devices ORDER BY paired_at DESC');
+  const updateLastSeenStatement = database.prepare('UPDATE devices SET last_seen_at = @now WHERE id = @id');
+  const deleteStatement = database.prepare('DELETE FROM devices WHERE id = ?');
+
+  return {
+    insert({ id, name, keyHash }) {
+      insertStatement.run({ id, name, keyHash, now: nowIsoString() });
+    },
+    findById(id) {
+      const row = selectByIdStatement.get(id);
+      if (row === undefined) {
+        return null;
+      }
+      return deviceFromRow(row);
+    },
+    findByKeyHash(keyHash) {
+      const row = selectByKeyHashStatement.get(keyHash);
+      if (row === undefined) {
+        return null;
+      }
+      return deviceFromRow(row);
+    },
+    listAll() {
+      return selectAllStatement.all().map(deviceFromRow);
+    },
+    updateLastSeen(id) {
+      updateLastSeenStatement.run({ id, now: nowIsoString() });
+    },
+    /** Unpairing: the device's key stops working at once. Returns true if a row was deleted. */
+    deleteById(id) {
+      const result = deleteStatement.run(id);
+      return result.changes > 0;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Play events (sent by the phone; used by Radio in later phases)
+// ---------------------------------------------------------------------------
+
+export function createPlayEventsRepository(database) {
+  const insertStatement = database.prepare(`
+    INSERT INTO play_events (track_id, event, at, device_id) VALUES (@trackId, @event, @at, @deviceId)
+  `);
+  const countStatement = database.prepare('SELECT COUNT(*) AS event_count FROM play_events');
+
+  const insertManyTransaction = database.transaction((events, deviceId) => {
+    for (const playEvent of events) {
+      insertStatement.run({ trackId: playEvent.trackId, event: playEvent.event, at: playEvent.at, deviceId });
+    }
+  });
+
+  return {
+    /** events: [{ trackId, event, at }]. All are stored, or none. */
+    insertMany(events, deviceId) {
+      insertManyTransaction(events, deviceId);
+    },
+    count() {
+      return countStatement.get().event_count;
     },
   };
 }

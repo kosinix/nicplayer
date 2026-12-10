@@ -13,5 +13,10 @@ export function buildCommonYtDlpArguments() {
     '--ignore-config',
     // Plain text output for parsing. (--no-colors is a deprecated alias of this.)
     '--color', 'never',
+    // Write stdout/stderr as UTF-8 (we read them as UTF-8). Without it, yt-dlp uses
+    // the Windows code page and "you’re" or Korean titles arrive as "you�re".
+    // Verified with yt-dlp 2026.12.06: PYTHONIOENCODING and PYTHONUTF8 have no
+    // effect on the standalone exe; only this option works. Marked "experimental".
+    '--encoding', 'utf-8',
   ];
 }

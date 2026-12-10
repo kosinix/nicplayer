@@ -238,3 +238,141 @@ removeTrackAt, moveTrack}`, `getSettings()`, `chooseLibraryDirectory()`, `setMax
 - **YouTube's bot check** ("Sign in to confirm you're not a bot") appeared when 3 downloads started at once.
   Retrying a minute later worked. If it becomes frequent, consider a lower default concurrency or
   `--cookies-from-browser` (owner's decision).
+
+---
+
+## Phase 3: LAN server and pairing (completed 2026-12-11)
+
+**Goal:** the LAN API for the phone: endpoints, device auth, CORS, firewall rule, pairing QR code.
+
+**Acceptance criterion, verified in the running app** (Electron 45.7.0, throwaway data folder, real download
+of `9bZkp7q19f0`, then `curl` to the LAN address `192.168.68.104:8787`):
+
+| Check | Result |
+|---|---|
+| `curl` with a device key fetches the manifest | ✅ 200, the track with its Korean title intact, `playlists`, `neighbors: {}` |
+| `curl` fetches an MP3 with a Range request | ✅ `Range: bytes=1000-1999` → **206**, `Content-Range: bytes 1000-1999/7630347`, the 1000 bytes match the file on disk |
+| Whole MP3 | ✅ 200, SHA-256 of the download equals the manifest's `sha256` |
+| Pairing | ✅ token from the app → `POST /pair` 200; same token again → 403 "already used" |
+| No key / unpaired key | ✅ 401 with a clear message; unpairing in the app stops the key at once |
+| CORS | ✅ preflight from `https://kosinix.github.io` → 204 with the allow headers; from another site → 403 |
+| `POST /playlists`, `POST /events` | ✅ phone playlist created (`origin = 'phone'`, unknown song dropped), event stored |
+| UI | ✅ status bar shows the phone and "last seen", LAN address; QR dialog closes itself with "Paired with …" when the phone pairs; Phone sync screen (screenshots checked) |
+
+`npm test --workspace desktop`: **130 tests, all passing** (81 before, 49 new: the server is started on a
+free port and called over HTTP for every route, plus the pure helpers).
+
+**Not verified yet (needs the owner):** adding the firewall rule (UAC prompt; click "Add firewall rule" on
+the Phone sync screen) and a request from a real phone over Wi-Fi. Both come naturally with Phase 4. The
+firewall *check* was run for real (no rule yet → "missing"); the requests above came from the same computer,
+which Windows Firewall does not filter.
+
+### Installed
+
+| What | Version | Where | How |
+|---|---|---|---|
+| qrcode-generator | 2.0.4, pinned exactly (MIT, no dependencies) | `node_modules/qrcode-generator`, `desktop/package.json` | `cd desktop && npm install qrcode-generator@2.0.4 --save-exact` |
+
+`npm install … --workspace desktop` from the root failed with npm's "Cannot read properties of null
+(reading 'location')"; installing from inside `desktop/` works and updates the root lockfile.
+Nothing was installed globally.
+
+### What was built
+
+```
+desktop/src/main/lan/
+  lan-server.js            node:http server: routes, auth, JSON bodies (1 MB max), Range/HEAD file serving
+  cors.js                  allowed origin from the PWA URL, preflight answers (pure)
+  device-auth.js           device keys (32 bytes, SHA-256 hash stored), Bearer parsing, pairing token store
+  manifest.js              GET /manifest (deleted tracks/playlists included, no file paths)
+  phone-changes.js         POST /events and POST /playlists: validation and the conflict rule
+  network-address.js       LAN address choice (private IPv4, skips vEthernet/WSL/VPN, prefers Wi-Fi/Ethernet)
+  firewall.js              check (no admin) and add (elevated PowerShell, one UAC prompt) the rule
+  pairing-qr.js            pairing link + QR code as an SVG data: URL
+  phone-sync-service.js    settings (port, address override, PWA URL), status, pairing codes, unpair
+desktop/src/main/database/repositories.js   + devices, play events; tracks.listAll, playlists.listAll/applyPhoneVersion
+desktop/src/main/main.js, ipc.js            server starts with the app, stops on quit; 7 phone:* channels + phone:changed event
+desktop/src/preload/preload.cjs             window.nicplayer.phone.{getStatus, createPairingCode, unpairDevice,
+                                            setLanSettings, retryServer, checkFirewall, addFirewallRule}, onPhoneChanged
+desktop/src/renderer/js/
+  phone-status-store.js    shared status for the status bar and the Phone sync screen (reloads on phone activity, every minute)
+  pairing-dialog.js        QR code, 5-minute countdown, "New code", closes after pairing
+  status-bar.js            real phone / LAN items, QR button
+  views/phone-sync-view.js server state + Retry, paired phones + Unpair, firewall, connection settings
+desktop/tests/  lan-server.test.js, lan-helpers.test.js, phone-sync-service.test.js
+```
+
+### The API as built (for the PWA in Phase 4)
+
+All responses except files are JSON; errors are `{ "error": "<readable message>" }`.
+
+| Route | Auth | Request | Response |
+|---|---|---|---|
+| `POST /pair` | none | `{ token, deviceName }` (name 1–100 chars) | `{ deviceId, deviceKey }`; 403 for unknown/expired/used token |
+| `GET /manifest` | Bearer | | `{ serverTime, tracks:[{id,title,artist,durationSec,sha256,size,hasArt,updatedAt,deletedAt}], playlists:[{id,name,origin,trackIds,updatedAt,deletedAt}], neighbors:{} }` |
+| `GET\|HEAD /tracks/:id/audio` | Bearer | optional `Range: bytes=…` | 200 / 206 / 416, `audio/mpeg` |
+| `GET\|HEAD /tracks/:id/art` | Bearer | | `image/jpeg`; 404 when `hasArt` is false |
+| `POST /events` | Bearer | `{ events:[{trackId, event: play\|skip\|complete\|like, at}] }`, max 1000 | `{ acceptedCount }` |
+| `POST /playlists` | Bearer | `{ playlists:[{id (UUID), name, trackIds, updatedAt, deletedAt, origin?: phone\|radio}] }`, max 500 | `{ results:[{id, outcome, droppedTrackCount}] }` |
+
+- `hasArt` was added to the manifest (not in the brief) so the phone knows whether to ask for the art.
+- POST bodies need `Content-Type: application/json` (415 otherwise; 413 over 1 MB; 400 for invalid JSON).
+- One invalid item refuses the whole batch with a message naming it (`events[1].event must be …`); nothing is stored.
+- `outcome`: `created`, `updated`, `deleted`, `kept-computer-version`, `ignored-unknown-deleted`.
+- 401 responses carry `WWW-Authenticate: Bearer`. CORS headers are on every response to the PWA origin,
+  errors included; `Content-Range`, `Content-Length`, `Accept-Ranges` are exposed to the page.
+- Pairing link: `https://kosinix.github.io/nicplayer/?host=192.168.68.104%3A8787&t=<token>` (`URL`
+  encodes the colon; `URLSearchParams.get('host')` gives `192.168.68.104:8787` back).
+
+### Decisions made during Phase 3 (approved by the owner)
+
+- **HTTP server:** plain `node:http`, no framework.
+- **QR code:** `qrcode-generator` 2.0.4 (the `qrcode` package pulls in `yargs` and `pngjs`). Rendered as
+  SVG in the main process and shown as a `data:` image (already allowed by the CSP).
+- **Firewall:** rule `nicplayer LAN server`, inbound TCP on the server port, **Private profile only**, tied to
+  the port (not to `electron.exe`, whose path changes when packaged). Added from the app with one UAC prompt;
+  the PowerShell command is also shown to run by hand. Changing the port asks to add the rule again.
+- **PWA URL:** `https://kosinix.github.io/nicplayer/` (setting `pwa_url`, editable on the Phone sync screen).
+  CORS allows exactly its origin `https://kosinix.github.io`. Requests without `Origin` (curl) are allowed
+  but still need a key; requests from any other origin get 403.
+- **Settings:** `lan_port` (default 8787, 1024–65535), `lan_address_override` ('' = automatic), `pwa_url`.
+- **Device keys:** 32 random bytes (base64url). Only the SHA-256 hash is stored; a request is matched by
+  looking up the hash of the key it sends (so the key is never compared byte by byte). Unpair = delete the row.
+- **Pairing tokens:** in memory, 16 random bytes, single-use, 5 minutes; used tokens are remembered until
+  they expire so a second use says "already used".
+- **"Last seen"** is written at most once a minute per phone (not on every range request).
+- **Playlist conflicts:** the newer `updatedAt` wins. When the phone wins, the desktop stores its own current
+  time as `updated_at`, so desktop timestamps only move forward. Songs the desktop does not have (or deleted)
+  are dropped, as are repeats. A newer phone version also brings back a playlist deleted on the desktop.
+- **Events** for tracks the desktop no longer has are kept (history; `play_events` has no foreign key).
+- **yt-dlp encoding fix:** `--encoding utf-8` added to every yt-dlp call (see below).
+
+### Problems found and fixed
+
+1. **yt-dlp text with non-ASCII characters was garbled** (`you�re`, a known Phase 2 issue). Tested with a real
+   video: `PYTHONIOENCODING=utf-8` and `PYTHONUTF8=1` have **no effect** on the standalone yt-dlp.exe; only
+   yt-dlp's own `--encoding utf-8` (marked "experimental" in `--help`) makes stdout/stderr UTF-8. Added to
+   `ytdlp/common-arguments.js`. Re-checked: a real download still reports 13 progress updates, the converting
+   stage and the metadata line, with no warnings; Korean titles arrive intact.
+
+### Verified facts (useful later)
+
+- **Local Network Access** (WICG spec, checked 2026-12): access is gated by a **permission**, not by
+  preflight headers. Permission names: `"local-network"` (and `"loopback-network"`; the older
+  `"local-network-access"` is accepted by Chromium as an alias). Requests to private IP literals are exempt
+  from mixed-content blocking; `targetAddressSpace: "local"` is the explicit form. **Service workers are not
+  covered**: their local network requests fail, so sync must run from the page. The server still answers
+  `Access-Control-Request-Private-Network` with `Access-Control-Allow-Private-Network: true` (harmless).
+- `Get-NetFirewallRule` / `Get-NetFirewallApplicationFilter` work without admin rights (about 2 s per call).
+  `-Program` matching ignores case. `ConvertTo-Json` turns a one-item list into a plain object.
+- `Start-Process -Verb RunAs` throws when the UAC prompt is declined; the launcher turns that into exit code 1223.
+- `npm start` + `taskkill` of the npm/npx process can leave `electron.exe` running; stop it by its PID (`/T`).
+- This laptop: Wi-Fi `192.168.68.104` on a network Windows marks **Private**; a WSL/Hyper-V adapter
+  `172.26.32.1` is skipped by the address chooser. Existing `electron.exe` firewall rules belong to another
+  project (`hris-connect-gui`) and do not affect this one.
+
+### Known issues (not fixed)
+
+- **YouTube's bot check** with parallel downloads (carried over from Phase 2), unchanged.
+- **Phone and desktop clocks** are compared for playlist conflicts. The manifest has `serverTime` so the PWA
+  can correct its clock offset (Phase 5).

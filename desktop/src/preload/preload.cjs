@@ -37,9 +37,18 @@ const CHANNELS = {
   setMaxConcurrentJobs: 'settings:set-max-concurrent-jobs',
   getYtDlpVersion: 'ytdlp:version',
   updateYtDlp: 'ytdlp:update',
+  // Phone sync (LAN server, pairing, firewall)
+  getPhoneSyncStatus: 'phone:status',
+  createPairingCode: 'phone:create-pairing-code',
+  unpairDevice: 'phone:unpair',
+  setLanSettings: 'phone:set-lan-settings',
+  retryLanServer: 'phone:retry-server',
+  checkFirewall: 'phone:check-firewall',
+  addFirewallRule: 'phone:add-firewall-rule',
   // main -> renderer events
   jobUpdated: 'jobs:updated',
   trackAdded: 'tracks:added',
+  phoneChanged: 'phone:changed',
 };
 
 // Subscribes to a main -> renderer event and returns a function that unsubscribes.
@@ -149,6 +158,41 @@ const desktopApi = {
     return ipcRenderer.invoke(CHANNELS.updateYtDlp);
   },
 
+  // --- Phone sync -----------------------------------------------------------
+
+  phone: {
+    /**
+     * Resolves to { ok, status: { server: { status, port, error }, port, lanAddress,
+     * lanAddressSource, lanAddressCandidates, addressOverride, pwaUrl, devices, firewallCommand } }.
+     */
+    getStatus() {
+      return ipcRenderer.invoke(CHANNELS.getPhoneSyncStatus);
+    },
+    /** Resolves to { ok, pairingUrl, qrCodeDataUrl, hostAndPort, expiresAt, lifetimeMinutes }. */
+    createPairingCode() {
+      return ipcRenderer.invoke(CHANNELS.createPairingCode);
+    },
+    unpairDevice(deviceId) {
+      return ipcRenderer.invoke(CHANNELS.unpairDevice, deviceId);
+    },
+    /** changes: { port?, addressOverride?, pwaUrl? }. Resolves like getStatus. */
+    setLanSettings(changes) {
+      return ipcRenderer.invoke(CHANNELS.setLanSettings, changes);
+    },
+    /** Tries to start the server again. Resolves like getStatus. */
+    retryServer() {
+      return ipcRenderer.invoke(CHANNELS.retryLanServer);
+    },
+    /** Resolves to { ok, state: 'ok'|'missing'|'disabled'|'wrong-port'|'not-private'|'blocked', message }. */
+    checkFirewall() {
+      return ipcRenderer.invoke(CHANNELS.checkFirewall);
+    },
+    /** Shows a Windows permission prompt. Resolves like checkFirewall, or { ok: false, cancelled }. */
+    addFirewallRule() {
+      return ipcRenderer.invoke(CHANNELS.addFirewallRule);
+    },
+  },
+
   // --- Events ---------------------------------------------------------------
 
   onJobProgress(callback) {
@@ -156,6 +200,10 @@ const desktopApi = {
   },
   onTrackAdded(callback) {
     return subscribe(CHANNELS.trackAdded, callback);
+  },
+  /** callback({ type: 'device-paired' | 'device-seen' | 'playlists-changed', ... }) */
+  onPhoneChanged(callback) {
+    return subscribe(CHANNELS.phoneChanged, callback);
   },
 };
 

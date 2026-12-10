@@ -4,9 +4,10 @@
 import { randomUUID } from 'node:crypto';
 import { appendWithoutDuplicates, moveItem, removeAtIndex } from './playlist-order.js';
 
-const MAX_NAME_LENGTH = 100;
+export const MAX_PLAYLIST_NAME_LENGTH = 100;
 
-function checkPlaylistName(name) {
+// Also used for playlists sent by the phone (lan/phone-changes.js).
+export function checkPlaylistName(name) {
   if (typeof name !== 'string') {
     return { ok: false, error: 'The playlist name must be text.' };
   }
@@ -14,8 +15,8 @@ function checkPlaylistName(name) {
   if (trimmedName === '') {
     return { ok: false, error: 'Give the playlist a name.' };
   }
-  if (trimmedName.length > MAX_NAME_LENGTH) {
-    return { ok: false, error: `The name is too long (at most ${MAX_NAME_LENGTH} characters).` };
+  if (trimmedName.length > MAX_PLAYLIST_NAME_LENGTH) {
+    return { ok: false, error: `The name is too long (at most ${MAX_PLAYLIST_NAME_LENGTH} characters).` };
   }
   return { ok: true, name: trimmedName };
 }

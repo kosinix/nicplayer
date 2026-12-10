@@ -95,3 +95,30 @@ export function createArtwork(track, sizeClass) {
   container.append(image);
   return container;
 }
+
+/**
+ * "2026-12-10T14:51:47.946Z" -> "just now", "5 min ago", "3 h ago", or a date
+ * for anything older than a day. Returns "never" for null.
+ */
+export function formatTimeAgo(isoText, now = Date.now()) {
+  if (isoText === null || isoText === undefined) {
+    return 'never';
+  }
+  const time = Date.parse(isoText);
+  if (Number.isNaN(time)) {
+    return 'unknown';
+  }
+  const secondsAgo = Math.max(0, Math.round((now - time) / 1000));
+  if (secondsAgo < 60) {
+    return 'just now';
+  }
+  const minutesAgo = Math.floor(secondsAgo / 60);
+  if (minutesAgo < 60) {
+    return `${minutesAgo} min ago`;
+  }
+  const hoursAgo = Math.floor(minutesAgo / 60);
+  if (hoursAgo < 24) {
+    return `${hoursAgo} h ago`;
+  }
+  return formatDate(isoText);
+}

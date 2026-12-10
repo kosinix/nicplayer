@@ -7,6 +7,7 @@
 // position, search text and so on.
 
 import { LibraryStore } from './library-store.js';
+import { PhoneStatusStore } from './phone-status-store.js';
 import { Player } from './player.js';
 import { createPlayerBar } from './player-bar.js';
 import { createSidebar } from './sidebar.js';
@@ -23,6 +24,7 @@ const api = window.nicplayer;
 const toast = createToaster(document.getElementById('toast-area'));
 const player = new Player();
 const library = new LibraryStore(api);
+const phoneStatus = new PhoneStatusStore(api);
 // App-wide events, e.g. 'playlists-changed'.
 const events = new EventTarget();
 
@@ -54,14 +56,14 @@ async function checkForYtDlpUpdate() {
   return result;
 }
 
-const context = { api, player, library, toast, events, navigate, checkForYtDlpUpdate };
+const context = { api, player, library, phoneStatus, toast, events, navigate, checkForYtDlpUpdate };
 
 const sidebar = createSidebar(document.getElementById('sidebar'), {
   onNavigate: navigate,
   onCheckForUpdate: checkForYtDlpUpdate,
 });
 createPlayerBar(document.getElementById('player-bar'), player, { toast });
-createStatusBar(document.getElementById('status-bar'), { api, library });
+createStatusBar(document.getElementById('status-bar'), { api, library, phoneStatus });
 
 views.set('download', createDownloadView(context));
 views.set('library', createLibraryView(context));
@@ -125,8 +127,16 @@ api.onTrackAdded(() => {
   library.reload();
 });
 
+// The phone sent new or changed playlists: the Playlists screen reloads.
+phoneStatus.addEventListener('phone-activity', (event) => {
+  if (event.detail.type === 'playlists-changed') {
+    events.dispatchEvent(new CustomEvent('playlists-changed'));
+  }
+});
+
 async function start() {
   navigate('download');
+  phoneStatus.reload();
   await library.reload();
 
   const versionResult = await api.getYtDlpVersion();

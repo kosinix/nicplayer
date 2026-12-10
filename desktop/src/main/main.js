@@ -2,18 +2,25 @@
 // queue, registers the media protocol and IPC handlers, and opens the window.
 
 import { app, BrowserWindow, dialog, shell } from 'electron';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findMissingBinaries } from './binaries.js';
 import { openDatabase } from './database/open-database.js';
 import {
+  createDevicesRepository,
   createJobsRepository,
+  createPlayEventsRepository,
   createPlaylistsRepository,
   createSettingsRepository,
   createTracksRepository,
 } from './database/repositories.js';
 import { registerIpcHandlers } from './ipc.js';
 import { DownloadQueue } from './jobs/download-queue.js';
+import { createPairingTokenStore } from './lan/device-auth.js';
+import { addFirewallRule, buildAddRuleCommand, checkFirewall } from './lan/firewall.js';
+import { createLanServer } from './lan/lan-server.js';
+import { createPhoneSyncService } from './lan/phone-sync-service.js';
 import { createLibraryService } from './library/library-service.js';
 import { handleMediaProtocol, registerMediaSchemeAsPrivileged } from './media/media-protocol.js';
 import { createPlaylistService } from './playlists/playlist-service.js';
@@ -38,6 +45,8 @@ if (testUserDataDirectory !== undefined && testUserDataDirectory !== '') {
 }
 
 let mainWindow = null;
+// Set once the app has started; stopped when the app quits.
+let lanServer = null;
 
 function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -107,12 +116,59 @@ async function startApplication() {
 
   handleMediaProtocol({ tracksRepository });
 
+  // --- LAN server for the phone (Phase 3) ---------------------------------
+  const devicesRepository = createDevicesRepository(database);
+  const playEventsRepository = createPlayEventsRepository(database);
+  const pairingTokens = createPairingTokenStore();
+
+  // The server needs the allowed origin from the phone sync service (a setting),
+  // and the service controls the server, so the origin is looked up per request.
+  let phoneSyncService = null;
+  // Filled in by registerIpcHandlers: tells the window that phone data changed.
+  const phoneChangeListeners = [];
+  lanServer = createLanServer({
+    tracksRepository,
+    playlistsRepository,
+    devicesRepository,
+    playEventsRepository,
+    pairingTokens,
+    getAllowedOrigin: () => phoneSyncService.getAllowedOrigin(),
+    runInTransaction: (work) => database.transaction(work)(),
+    onChange: (change) => {
+      for (const listener of phoneChangeListeners) {
+        listener(change);
+      }
+    },
+  });
+  phoneSyncService = createPhoneSyncService({
+    settingsRepository,
+    devicesRepository,
+    lanServer,
+    pairingTokens,
+    getNetworkInterfaces: () => os.networkInterfaces(),
+    firewall: {
+      // The block-rule check looks for rules on this executable (electron.exe in
+      // development, the packaged app's exe later).
+      check: (port) => checkFirewall({ port, programPath: process.execPath }),
+      addRule: (port) => addFirewallRule(port),
+      buildCommand: (port) => buildAddRuleCommand(port),
+    },
+  });
+  // A failure (e.g. port in use) is shown on the Phone sync screen; the rest of
+  // the app works without the server.
+  const serverStartResult = await phoneSyncService.startServer();
+  if (!serverStartResult.ok) {
+    console.error('[lan]', serverStartResult.error);
+  }
+
   registerIpcHandlers({
     downloadQueue,
     tracksRepository,
     libraryService,
     playlistService,
     settingsService,
+    phoneSyncService,
+    phoneChangeListeners,
     getMainWindow: () => mainWindow,
   });
 
@@ -137,6 +193,13 @@ app.on('activate', () => {
   const openWindowCount = BrowserWindow.getAllWindows().length;
   if (openWindowCount === 0) {
     createMainWindow();
+  }
+});
+
+// Close the phone server's port (and any download in progress) on exit.
+app.on('will-quit', () => {
+  if (lanServer !== null) {
+    lanServer.stop();
   }
 });
 

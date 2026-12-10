@@ -4,7 +4,7 @@ This document is the full brief for building the app. Read it completely before 
 Design mockups (for the human owner; may not be reachable from your environment):
 https://claude.ai/artifact/G5K6B6ExjNy9Tzn3NLYbMf
 
-> **Status (2026-12-10): Phases 1 and 2 are complete. Next up is Phase 3 (LAN server and pairing); see §11.**
+> **Status (2026-12-11): Phases 1, 2 and 3 are complete. Next up is Phase 4 (PWA shell); see §11.**
 > What was built, installed and verified so far is in [completed.MD](completed.MD). Read it too:
 > it lists the existing modules and APIs you will build on, and facts about yt-dlp/Electron that
 > were verified the hard way.
@@ -48,6 +48,12 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
 | Desktop UI | Plain ES modules, no framework, no bundler (Phase 2). Text is set with `textContent` only. |
 | Local media in the UI | Custom protocol `nicplayer-media://track/<id>/audio\|art` with HTTP Range (Phase 2). |
 | Deleting a track | Soft delete in the database + MP3/JPG to the Recycle Bin (Phase 2). |
+| LAN server | Plain `node:http`, `0.0.0.0:8787` (setting `lan_port`), starts with the app (Phase 3). |
+| PWA address | `https://kosinix.github.io/nicplayer/` (setting `pwa_url`). CORS allows exactly `https://kosinix.github.io` (Phase 3). |
+| QR code | `qrcode-generator` 2.0.4, SVG made in the main process (Phase 3). |
+| Firewall | Rule `nicplayer LAN server`: inbound TCP on the port, Private profile only; added from the app via one UAC prompt (Phase 3). |
+| Device auth | 32-byte keys, only SHA-256 hashes stored; pairing tokens in memory, single-use, 5 minutes (Phase 3). |
+| Playlist conflicts | Newer `updatedAt` wins; unknown songs are dropped (Phase 3). |
 
 ---
 
@@ -76,6 +82,8 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
     /library        library-service.js (tag edits, delete)
     /playlists      playlist-service.js, playlist-order.js
     /settings       settings-service.js
+    /lan            lan-server.js, cors.js, device-auth.js, manifest.js, phone-changes.js,
+                    network-address.js, firewall.js, pairing-qr.js, phone-sync-service.js
   /src/preload      contextBridge API exposed to the UI (preload.cjs)
   /src/renderer     UI: plain ES modules, no framework/bundler (index.html, css/, fonts/, js/, js/views/)
   /scripts          fetch-binaries.js
@@ -163,9 +171,8 @@ settings(key PK, value)
 Use soft deletes (`deleted_at`) so the phone learns about deletions during sync.
 
 ### 5.5 Desktop UI (see mockup "Desktop app: Download screen")
-> ✅ **Done in Phase 2** (see completed.MD). The footer's phone/LAN items and "Show pairing QR code" are
-> placeholders (`src/renderer/js/status-bar.js`), and the Phone sync screen is a placeholder
-> (`js/views/phone-sync-view.js`). Phase 3 fills them in.
+> ✅ **Done in Phase 2** (see completed.MD). The footer's phone/LAN items, "Show pairing QR code" and the
+> Phone sync screen were filled in by Phase 3.
 
 - Sidebar: Download, Library, Playlists, Phone sync, Settings, and the yt-dlp version with a "Check for update" link.
 - Download screen: URL box, format select (MP3 now), Download button; checkboxes for Embed album art,
@@ -181,6 +188,9 @@ Use soft deletes (`deleted_at`) so the phone learns about deletions during sync.
 ## 6. LAN server and phone sync
 
 ### 6.1 Server
+> ✅ **Done in Phase 3.** The API as built (exact request/response shapes, error codes, `hasArt`, the
+> `outcome` values of `POST /playlists`) is in completed.MD, "The API as built". Build the PWA against that table.
+
 - Listens on `0.0.0.0:<port>` (default 8787). On first run, add a Windows Firewall rule for **Private networks only**.
 - **CORS:** allow exactly the GitHub Pages origin (e.g. `https://<user>.github.io`), methods GET/POST,
   header `Authorization`. Answer preflight (OPTIONS) requests correctly.
@@ -201,8 +211,11 @@ Use soft deletes (`deleted_at`) so the phone learns about deletions during sync.
   private IP literals, `.local` hostnames, or fetches marked `targetAddressSpace: "local"`.
 - Every fetch to the desktop must pass `{ targetAddressSpace: "local" }`.
 - Run sync **from the page** (the open app), not from the service worker; workers cannot trigger the prompt.
-- Check the permission state (`navigator.permissions.query({ name: "local-network" })`; verify the exact
-  name) and, if it is denied, show step-by-step instructions for re-enabling it in Chrome's site settings.
+- Check the permission state with `navigator.permissions.query({ name: "local-network" })` (name verified
+  against the WICG spec in Phase 3; Chromium also accepts the older `"local-network-access"`; check on the
+  real phone which one Chrome 142+ answers) and, if it is denied, show step-by-step instructions for
+  re-enabling it in Chrome's site settings.
+- Verified in Phase 3: the server needs no special header for this; it is a permission prompt only.
 - Never point `<audio>` at the LAN URL. Always download into local storage first, then play from there.
 
 ---
@@ -265,7 +278,7 @@ with the reasons. Signals, roughly in priority order:
 2. **Same artist** (normalized artist names).
 3. **Last.fm** `track.getSimilar` / `artist.getSimilar` (free API key, stored in Settings). Optional; phase 3.
 4. **Audio features** (tempo, energy, key) via Essentia (essentia.js). Optional; phase 3.
-5. **Co-play history** from `play_events`: songs often played in the same session. Phase 4.
+5. **Co-play history** from `play_events`: songs often played in the same session. Phase 7 (Radio v2+, see §9).
 
 Keep the scoring in one readable module, `desktop/src/main/radio/score.js`, with each signal in its own function and weights in one config object.
 
@@ -289,7 +302,7 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
    separate JPG, with live progress, and 3 links queued at once all finish.
 2. ✅ **Desktop UI and player** (completed 2026-12-10, see completed.MD): download screen as in the mockup,
    library, playback, tag editing, manual playlists.
-3. **LAN server and pairing**: endpoints, auth, CORS, firewall rule, QR code.
+3. ✅ **LAN server and pairing** (completed 2026-12-11, see completed.MD): endpoints, auth, CORS, firewall rule, QR code.
    *Done when:* `curl` with a device key can fetch the manifest and an MP3 with a Range request.
 4. **PWA shell**: GitHub Pages deploy, install, pairing, OPFS storage, player with Media Session.
 5. **Sync engine**: manifest diff, resumable downloads, deletions, playlists both ways, events.
@@ -319,50 +332,57 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 - **Queue scheduling:** a job is still `waiting` in the database for a moment after it starts. Check
   `runningJobs` (already done in `startWaitingJobs()`); `tests/download-queue.test.js` guards this.
 - `--no-colors` is deprecated in yt-dlp; use `--color never`.
+- **yt-dlp output encoding:** only `--encoding utf-8` works for the standalone exe (`PYTHONIOENCODING` /
+  `PYTHONUTF8` are ignored). Already in `common-arguments.js`.
+- **Windows "Allow access?" prompt:** if it is ever cancelled for `electron.exe`, Windows adds *block* rules
+  that beat the app's allow rule. The Phone sync screen's firewall check reports them ("blocked").
+- **`npm install <pkg> --workspace desktop`** from the root fails ("Cannot read properties of null (reading
+  'location')"). Run `npm install` from inside `desktop/` instead.
+- **Stopping a test run of the app:** killing `npm`/`npx` can leave `electron.exe` running (and port 8787
+  bound). Stop it by its PID with `taskkill /PID <pid> /T /F`.
 
 ---
 
-## 11. Start here: Phase 3 (LAN server and pairing)
+## 11. Start here: Phase 4 (PWA shell)
 
-Phases 1 and 2 are done; read [completed.MD](completed.MD) first. Then build Phase 3 (§6.1): the LAN server,
-device auth, CORS, the firewall rule and the pairing QR code.
-*Done when:* `curl` with a device key can fetch the manifest and an MP3 with a Range request.
+Phases 1–3 are done; read [completed.MD](completed.MD) first, especially "The API as built" in Phase 3.
+Then build Phase 4 (§7.1, §7.2, §7.4, §7.5, §6.2): the installable PWA on GitHub Pages, pairing from the QR
+link, OPFS storage and the player with Media Session.
+*Done when (proposed; confirm with the owner):* the PWA is deployed to `https://kosinix.github.io/nicplayer/`,
+installs from Android Chrome, pairs by scanning the desktop's QR code, downloads at least one track into OPFS
+and plays it offline with lock-screen controls. (The full sync engine is Phase 5.)
 As before, propose installs or new dependencies and wait for the owner's OK before running them. At the end
-of the phase, add a Phase 3 section to completed.MD and update this file for Phase 4.
+of the phase, add a Phase 4 section to completed.MD and update this file for Phase 5.
 
 **What already exists to build on**
-- `src/main/media/byte-range.js`: `parseByteRange(header, fileSize)` → none / range / unsatisfiable. Tested;
-  use it for `GET /tracks/:id/audio`. `media-request.js` `resolveMediaFile(track, id, kind)` has the
-  safety rules for which file a track ID may serve (path from the database, file name `<id>.mp3`/`.jpg`).
-- `media/media-protocol.js` shows the 200/206/416 response headers that the `<audio>` element accepted.
-- Repositories: tracks (`listActive`, `findById`, soft-deleted rows keep `deleted_at` for the manifest),
-  playlists (`listActive`, `listTrackIds`). The manifest needs deleted rows too: add a "list all" query.
-  `devices` and `play_events` tables exist but have no repository functions yet. `neighbors` stays empty until Phase 6.
-- Every change the phone must notice already moves `updated_at` forward (tag edits also change `file_sha256`;
-  playlist song changes touch the playlist).
-- UI placeholders to replace: `src/renderer/js/status-bar.js` (phone status, LAN address, QR button) and
-  `js/views/phone-sync-view.js`.
-- Tests: `node --test` in `desktop/tests`. For a hands-on run without touching the real library, start the
-  app with `NICPLAYER_USER_DATA_DIR=<empty folder>` (see completed.MD, Phase 2).
+- The desktop API (Phase 3): `POST /pair`, `GET /manifest`, `GET /tracks/:id/audio|art` (Range), `POST /events`,
+  `POST /playlists`. CORS allows only `https://kosinix.github.io`. Shapes and errors: completed.MD.
+- Pairing link: `https://kosinix.github.io/nicplayer/?host=<ip>%3A<port>&t=<token>`. Read with
+  `URLSearchParams`; the token works once, for 5 minutes. Device name: let the user type one (prefill
+  something like "Android phone").
+- For testing without a phone: run the desktop app with `NICPLAYER_USER_DATA_DIR=<empty folder>`, make a
+  pairing code with `window.nicplayer.phone.createPairingCode()` (DevTools), and call the API with `curl`.
+  `desktop/tests/lan-server.test.js` shows every request shape.
+- `/pwa` and `/shared` are still empty placeholders (`pwa/.gitkeep`, `shared/package.json`).
 
-**Things Phase 3 will need to decide or build (propose before doing):**
-1. **HTTP server:** plain `node:http` (no dependency, a handful of routes) or Express. §2 allows either.
-2. **QR code:** needs a library (for example the `qrcode` npm package) unless we write an encoder; check
-   the current version and licence before proposing it.
-3. **Firewall rule** for Private networks only: `netsh advfirewall firewall add rule … profile=private`
-   needs administrator rights (a UAC prompt). Decide with the owner: run it elevated once from the app,
-   or show the command for the owner to run.
-4. **GitHub Pages origin** for CORS and the URL in the QR code: the owner's `<user>.github.io/<repo>` is not
-   known yet. Store it as a setting and ask the owner for the value.
-5. **LAN IP choice:** `os.networkInterfaces()` lists VPN and Hyper-V adapters too. Prefer private IPv4 on
-   the Wi-Fi/Ethernet adapter, and let Settings override it.
-6. **Device keys:** random 32 bytes, store only a SHA-256 hash in `devices.key_hash`; pairing tokens are
-   in memory, single-use, 5 minutes. Add a way to unpair a device in Settings / Phone sync.
-7. **Local Network Access (Chrome 142+):** verify what the server must answer to the preflight now that the
-   older Private Network Access headers were replaced by the permission prompt (§6.2). Verify against
-   current Chrome docs; do not rely on memory.
-8. **POST /playlists and /events** (phone → desktop): decide conflict rules when both sides changed a
-   playlist (for example: newer `updatedAt` wins). Phone-made playlists use `origin = 'phone'`.
+**Before testing on the real phone (owner steps)**
+1. Click **Add firewall rule** on the desktop's Phone sync screen (one Windows UAC prompt), then **Check
+   again** should say "Port 8787 is open on private networks". Not done yet as of Phase 3.
+2. The phone must be on the same Wi-Fi (the laptop is `192.168.68.104`; consider a DHCP reservation).
+3. The GitHub repository `kosinix/nicplayer` needs Pages enabled with "GitHub Actions" as the source.
 
-**Known issues carried over** (details in completed.MD, Phase 2): yt-dlp error text with non-ASCII
-characters is decoded wrongly (`you�re`); YouTube's bot check can fail several parallel downloads (Retry works).
+**Things Phase 4 will need to decide or build (propose before doing):**
+1. **PWA code style:** plain ES modules with no bundler, like the desktop UI (recommended), or a build step.
+2. **Deploy:** a GitHub Actions workflow that publishes only `/pwa` (e.g. `actions/upload-pages-artifact` +
+   `actions/deploy-pages`; verify current major versions). Relative paths throughout (served under `/nicplayer/`).
+3. **Icons:** 192/512 PNG (and maskable). They need to be made; propose how (draw an SVG, convert once).
+4. **Service worker:** app shell only, versioned cache, never caches music or LAN requests.
+5. **Local Network Access on the phone:** confirm the permission name Chrome answers to, that the first
+   fetch must follow a tap, and what the denied state looks like. Every LAN fetch passes `targetAddressSpace: "local"`.
+6. **Storage:** OPFS `tracks/<id>.mp3`, `art/<id>.jpg`; IndexedDB for pairing `{host, deviceId, deviceKey}`,
+   metadata, playlists. Decide whether to use the raw IndexedDB API or a tiny helper (no dependency preferred).
+7. **Media Session:** artwork from OPFS needs an object URL or a data URL; check what Android shows on the lock screen.
+8. **Clock offset:** the manifest's `serverTime` lets the phone correct its clock before sending playlist
+   `updatedAt` values (needed in Phase 5; store the offset now).
+
+**Known issues carried over:** YouTube's bot check can fail several parallel downloads (Retry works).
