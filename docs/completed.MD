@@ -376,3 +376,121 @@ All responses except files are JSON; errors are `{ "error": "<readable message>"
 - **YouTube's bot check** with parallel downloads (carried over from Phase 2), unchanged.
 - **Phone and desktop clocks** are compared for playlist conflicts. The manifest has `serverTime` so the PWA
   can correct its clock offset (Phase 5).
+
+---
+
+## Phase 4: PWA shell (built 2026-12-11; real-phone check pending)
+
+**Goal:** the installable phone app on GitHub Pages: pairing from the QR link, OPFS storage, and a player
+with lock-screen controls.
+
+**Status:** built and verified end to end **on this computer** (below). Still to do with the owner: push,
+enable Pages, then the real-phone check (install, scan the QR code, Local Network Access prompt, lock screen).
+
+**Proposed acceptance criterion (owner OK'd the plan):** the PWA is deployed to `https://kosinix.github.io/nicplayer/`,
+installs from Android Chrome, pairs by scanning the desktop's QR code, downloads at least one track into OPFS
+and plays it offline with lock-screen controls.
+
+| Check (desktop Chrome 158, page at the real origin `https://kosinix.github.io`, real desktop app) | Result |
+|---|---|
+| Service worker installs, app shell cached | ✅ `nicplayer-shell-v1`, 34 entries; the page is controlled |
+| Pairing link | ✅ `?host=192.168.68.104%3A8787&t=…` shows "Pair this phone"; the token is removed from the address at once |
+| `POST /pair` from the page (CORS preflight from `https://kosinix.github.io`) | ✅ paired; the app went on to fetch the manifest without another tap |
+| Download into OPFS | ✅ `tracks/odH09ua1CeE.mp3` (8,857,916 bytes, SHA-256 equal to the manifest's) + `art/odH09ua1CeE.jpg`; no `.partial` left |
+| Playback | ✅ `<audio>` plays a `blob:` URL from OPFS; Media Session: title, artist, artwork `720x720` (data: URL), `playbackState` "playing" |
+| **Offline** | ✅ desktop app **and** the web server stopped, page reloaded: opens from the service worker, the song plays from OPFS |
+| Computer unreachable | ✅ Sync shows "Could not reach the computer at … same Wi-Fi" plus the re-pair hint |
+| Screens | ✅ screenshots of Pair, Sync, Library + mini player, Now playing checked |
+
+`npm run test:pwa`: **18 tests, all passing** (pairing link, clock offset, SHA-256, track records, and a check
+that the service worker's file list matches `pwa/`). `npm test --workspace desktop`: 130, unchanged, all passing.
+
+**Not verifiable on this computer** (the local page was served from 127.0.0.1, so Chrome treated it as
+"loopback" and never needed the Local Network Access prompt): the LNA prompt itself, the denied state,
+the Android lock screen, installing. These are the real-phone check.
+
+### How it was tested (repeatable)
+1. Desktop app on a throwaway data folder with a debugging port:
+   `NICPLAYER_USER_DATA_DIR=<empty folder>` + `electron . --remote-debugging-port=9223`; one row added to its
+   `tracks` table pointing at an MP3 already in `Music\nicplayer` (file untouched).
+2. `pwa/` served over HTTPS on `127.0.0.1:5443` with a throwaway self-signed certificate (Git's `openssl`).
+3. Chrome with a separate profile: `--host-resolver-rules="MAP kosinix.github.io:443 127.0.0.1:5443"
+   --ignore-certificate-errors`, so the page has the real `https://kosinix.github.io` origin and the
+   desktop's CORS check passes unchanged. Service workers work with these flags.
+4. Pairing code from the desktop's DevTools (`window.nicplayer.phone.createPairingCode()`), everything else by
+   clicking through the page over the DevTools protocol.
+
+### Installed
+
+Nothing. No npm packages, nothing global. The icons were rendered with the Electron already installed;
+the Inter font files were copied from `desktop/src/renderer/fonts/`.
+
+### What was built
+
+```
+.github/workflows/pages.yml     deploys pwa/ only, on pushes to master touching pwa/ (or by hand)
+scripts/serve-pwa.js            npm run serve-pwa: pwa/ at http://localhost:5173/nicplayer/ (screens only)
+desktop/scripts/render-pwa-icons.js   npm run render-pwa-icons (in desktop/): SVG -> PNG with Electron
+tests/pwa/                      npm run test:pwa (node --test)
+pwa/
+  index.html                    shell + CSP (connect-src 'self' http: for the LAN)
+  manifest.webmanifest          standalone, dark, icons 192/512 + maskable 192/512, id/scope/start_url "./"
+  sw.js                         app-shell cache only (stale-while-revalidate), never LAN or music
+  css/app.css, fonts/, icons/   icon.svg, icon-maskable.svg and their PNGs
+  js/app.js                     entry: screens, tabs, pairing link, service worker
+  js/pairing-link.js            reads ?host=&t= (private IPv4 or .local only)
+  js/desktop-client.js          fetch() to the desktop: targetAddressSpace "local", Bearer key, error kinds
+  js/local-network-permission.js  permissions.query "local-network", falls back to "local-network-access"
+  js/database.js                IndexedDB (no library): settings, tracks, pendingEvents
+  js/track-files.js, sha256.js  OPFS tracks/<id>.mp3, art/<id>.jpg; temp name -> hash check -> move()
+  js/library-records.js         manifest merge, what to download, search (pure)
+  js/library-store.js           state + IndexedDB; pairing a different computer clears the old songs
+  js/sync-service.js            pair, check computer (manifest + clock offset), download songs one by one
+  js/clock-offset.js            serverTime vs phone clock (middle of the request window)
+  js/player.js                  <audio> + PlayQueue + Media Session (play/pause/next/previous/seek)
+  js/art-urls.js                object URLs for <img>, data: URL + size for the lock screen
+  js/ui-parts.js                artwork, toast, song options sheet
+  js/views/                     library, playlists (placeholder), sync, pairing/welcome/permission help,
+                                mini player, now playing
+  js/dom.js, icons.js, play-queue.js   copies of the desktop's (see "Decisions")
+```
+
+### Decisions made during Phase 4 (approved by the owner)
+
+- **No bundler, no build step**: plain ES modules, like the desktop UI. Text only through `textContent`.
+- **Deploy:** GitHub Actions publishes only `pwa/`. All paths relative (served under `/nicplayer/`).
+- **Icons:** drawn as SVG (amber note on dark), PNGs rendered once with Electron and committed.
+- **Service worker:** app shell only, versioned cache (`CACHE_VERSION`), stale-while-revalidate: a new
+  deploy appears on the second launch. Same-origin GETs inside the scope only; never LAN, never music.
+  A test fails if a file in `pwa/` is missing from the list.
+- **Pairing:** the link opens a "Pair this phone" screen with a name box (default "Android phone"); the
+  **Pair** tap is the user gesture Chrome wants for the LNA prompt. Hosts must be private IPv4 or `.local`.
+  Pairing a **different** computer (other host) deletes the old songs and records.
+- **Storage:** OPFS for files, IndexedDB with a tiny own wrapper (no dependency). `navigator.storage.persist()`
+  is requested on the first manifest fetch; the Sync screen shows usage and whether it was granted.
+- **Downloads (Phase 4 scope):** whole file per request into memory, then written; one song at a time;
+  "Download all" or per song; screen wake lock while downloading; a failing song is listed and skipped, a lost
+  connection stops the run. Resumable Range downloads are Phase 5.
+- **Lock-screen artwork:** a `data:` URL (with its real pixel size), not a `blob:` URL, because Android draws
+  it outside the page. `<img>` elements use object URLs.
+- **Events:** play / skip / complete / like are queued in IndexedDB `pendingEvents` with the corrected time;
+  Phase 5 sends them.
+- **Clock offset:** measured on every manifest fetch and stored (`clockOffsetMs`).
+- **Copies instead of shared imports:** `dom.js`, `icons.js` and `play-queue.js` are copied from the desktop
+  renderer (each file says so), because only `pwa/` is deployed. Phase 6's `/shared/radio-queue.js` will need
+  a decision (copy at deploy time in the workflow, or keep a copy in `pwa/`).
+
+### Verified facts (useful later)
+
+- **Chrome 158 (desktop) answers `permissions.query` for `"local-network"`, `"local-network-access"` and
+  `"loopback-network"`** (all "prompt" on a fresh profile). The app uses `"local-network"` first and shows the
+  name it used on the Sync screen; check what Android Chrome shows.
+- A page served from 127.0.0.1 is in the "loopback" address space, so calls to `192.168.x.x` need **no**
+  LNA permission there. Only a page really on the internet (GitHub Pages) exercises the prompt.
+- `FileSystemFileHandle.move(newName)` works in OPFS (Chrome 158) for the temp-then-rename step.
+- The desktop's `pwa_url` setting only accepts `https://`, so `http://localhost` cannot talk to the desktop;
+  use the host-resolver trick above.
+- `actions/checkout@v7`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5` are the latest
+  majors (checked 2026-12-11).
+- The GitHub repository `kosinix/nicplayer` is public and its default branch is `master`; before this phase
+  nothing had been pushed yet.

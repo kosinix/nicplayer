@@ -1,0 +1,178 @@
+// Entry point of the phone app: builds the screens, handles the pairing link,
+// registers the service worker.
+
+import { createButton, createElement } from './dom.js';
+import { createIcon } from './icons.js';
+import { LibraryStore } from './library-store.js';
+import { SyncService } from './sync-service.js';
+import { Player } from './player.js';
+import { addressWithoutPairingQuery, readPairingLink } from './pairing-link.js';
+import { createLibraryView } from './views/library-view.js';
+import { createPlaylistsView } from './views/playlists-view.js';
+import { createSyncView } from './views/sync-view.js';
+import { createPairingView, createPermissionHelpView, createWelcomeView } from './views/pairing-views.js';
+import { createMiniPlayer } from './views/mini-player.js';
+import { createNowPlayingView } from './views/now-playing-view.js';
+
+const TABS = [
+  { screen: 'library', label: 'Library', icon: 'library' },
+  { screen: 'playlists', label: 'Playlists', icon: 'playlists' },
+  { screen: 'sync', label: 'Sync', icon: 'sync' },
+];
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) {
+    return;
+  }
+  navigator.serviceWorker.register('sw.js').catch((error) => {
+    // The app still works online; it just cannot open offline.
+    console.warn('Service worker registration failed:', error);
+  });
+}
+
+/** Shows a message instead of the app when something it needs is missing. */
+function showUnsupportedBrowser(message) {
+  const screenArea = document.getElementById('screen-area');
+  screenArea.replaceChildren(
+    createElement('section', { className: 'screen screen-centered' }, [
+      createElement('h1', { text: 'This browser cannot run nicplayer' }),
+      createElement('p', { text: message }),
+      createElement('p', { className: 'muted', text: 'Open this page in Chrome for Android, version 142 or newer.' }),
+    ]),
+  );
+}
+
+function checkBrowserSupport() {
+  if (typeof indexedDB === 'undefined') {
+    return 'IndexedDB (the app\'s database) is not available.';
+  }
+  if (typeof navigator.storage?.getDirectory !== 'function') {
+    return 'The private file storage (OPFS) for songs is not available.';
+  }
+  return null;
+}
+
+async function start() {
+  registerServiceWorker();
+
+  const unsupportedReason = checkBrowserSupport();
+  if (unsupportedReason !== null) {
+    showUnsupportedBrowser(unsupportedReason);
+    return;
+  }
+
+  const store = new LibraryStore();
+  await store.load();
+  const sync = new SyncService(store);
+  const player = new Player(document.getElementById('audio'), store);
+
+  // Keep the player's copies of songs in step with the store (titles, likes).
+  store.addEventListener('change', () => {
+    for (const track of player.queue.tracks) {
+      const latestRecord = store.getRecord(track.id);
+      if (latestRecord !== null && latestRecord !== track) {
+        player.queue.updateTrack(latestRecord);
+      }
+    }
+  });
+
+  // --- Navigation --------------------------------------------------------
+
+  const screenArea = document.getElementById('screen-area');
+  const bottomTabs = document.getElementById('bottom-tabs');
+  const screens = new Map();
+  let currentScreenName = null;
+  let previousScreenName = null;
+
+  function navigate(screenName) {
+    const screen = screens.get(screenName);
+    if (screen === undefined) {
+      throw new Error(`Unknown screen "${screenName}"`);
+    }
+    for (const [name, otherScreen] of screens) {
+      otherScreen.element.hidden = name !== screenName;
+    }
+    if (currentScreenName !== screenName) {
+      previousScreenName = currentScreenName;
+    }
+    currentScreenName = screenName;
+    screen.onShow();
+    screenArea.scrollTop = 0;
+
+    const isTabScreen = TABS.some((tab) => tab.screen === screenName);
+    bottomTabs.hidden = !(isTabScreen && store.isPaired());
+    for (const button of bottomTabs.querySelectorAll('button')) {
+      const isSelected = button.dataset.screen === screenName;
+      button.classList.toggle('is-selected', isSelected);
+      button.setAttribute('aria-current', isSelected ? 'page' : 'false');
+    }
+  }
+
+  function navigateBack() {
+    if (previousScreenName === null) {
+      navigate(store.isPaired() ? 'library' : 'welcome');
+      return;
+    }
+    navigate(previousScreenName);
+  }
+
+  // --- Screens -----------------------------------------------------------
+
+  const context = { store, sync, player, navigate };
+  const syncView = createSyncView(context);
+  const pairingView = createPairingView({
+    ...context,
+    afterPaired: () => {
+      // Straight on to the song list: the permission was just granted by the Pair tap.
+      navigate('sync');
+      syncView.checkComputer();
+    },
+  });
+
+  screens.set('welcome', createWelcomeView(context));
+  screens.set('pairing', pairingView);
+  screens.set('library', createLibraryView(context));
+  screens.set('playlists', createPlaylistsView(context));
+  screens.set('sync', syncView);
+  screens.set('permission-help', createPermissionHelpView({ navigate: navigateBack }));
+
+  for (const screen of screens.values()) {
+    screen.element.hidden = true;
+    screenArea.append(screen.element);
+  }
+
+  for (const tab of TABS) {
+    const button = createButton(
+      { className: 'tab-button', attributes: { 'data-screen': tab.screen }, onClick: () => navigate(tab.screen) },
+      [createIcon(tab.icon, 22), createElement('span', { text: tab.label })],
+    );
+    bottomTabs.append(button);
+  }
+
+  const nowPlaying = createNowPlayingView({ player, store });
+  const miniPlayer = createMiniPlayer({ player, openNowPlaying: () => nowPlaying.open() });
+  document.getElementById('mini-player-slot').append(miniPlayer.element);
+  document.body.append(nowPlaying.element);
+
+  // --- First screen: the pairing link, if the page was opened from the QR code ---
+
+  const pairingLink = readPairingLink(location.search);
+  if (pairingLink.found) {
+    // The token must not stay in the address bar or the history.
+    history.replaceState(null, '', addressWithoutPairingQuery(location.href));
+    pairingView.setLink(pairingLink);
+    navigate('pairing');
+    return;
+  }
+
+  if (store.isPaired()) {
+    navigate('library');
+  } else {
+    navigate('welcome');
+  }
+}
+
+start().catch((error) => {
+  console.error(error);
+  showUnsupportedBrowser(`The app could not start: ${error.message}`);
+});

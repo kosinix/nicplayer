@@ -1,0 +1,175 @@
+// A small promise wrapper around IndexedDB (no library).
+//
+// Stores:
+//   settings       key -> value. Keys used so far:
+//                    "pairing"        { host, deviceId, deviceKey, deviceName, pairedAt }
+//                    "clockOffsetMs"  number (computer clock minus phone clock)
+//                    "lastManifestAt" ISO time of the last successful GET /manifest
+//                    "storagePersisted" boolean, the answer of navigator.storage.persist()
+//   tracks         one record per song the computer has told us about (keyPath "id"):
+//                    the manifest fields { id, title, artist, durationSec, sha256, size,
+//                    hasArt, updatedAt, deletedAt } plus this phone's own fields:
+//                    savedSha256 (null until the MP3 is in OPFS), savedArt (boolean),
+//                    savedAt, liked
+//   pendingEvents  play/skip/complete/like events waiting to be sent (autoIncrement key);
+//                    Phase 5's sync sends them with POST /events.
+
+const DATABASE_NAME = 'nicplayer';
+const DATABASE_VERSION = 1;
+
+export const STORE_SETTINGS = 'settings';
+export const STORE_TRACKS = 'tracks';
+export const STORE_PENDING_EVENTS = 'pendingEvents';
+
+let openDatabasePromise = null;
+
+function createStores(database) {
+  if (!database.objectStoreNames.contains(STORE_SETTINGS)) {
+    database.createObjectStore(STORE_SETTINGS);
+  }
+  if (!database.objectStoreNames.contains(STORE_TRACKS)) {
+    database.createObjectStore(STORE_TRACKS, { keyPath: 'id' });
+  }
+  if (!database.objectStoreNames.contains(STORE_PENDING_EVENTS)) {
+    database.createObjectStore(STORE_PENDING_EVENTS, { autoIncrement: true });
+  }
+}
+
+/** Opens the database once and reuses the connection. */
+function openDatabase() {
+  if (openDatabasePromise !== null) {
+    return openDatabasePromise;
+  }
+
+  openDatabasePromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+    request.addEventListener('upgradeneeded', () => {
+      createStores(request.result);
+    });
+    request.addEventListener('success', () => {
+      resolve(request.result);
+    });
+    request.addEventListener('error', () => {
+      reject(new Error(`Could not open the phone's database: ${request.error?.message}`));
+    });
+    request.addEventListener('blocked', () => {
+      reject(new Error('The database is in use by an older copy of the app. Close other nicplayer tabs and reload.'));
+    });
+  });
+  return openDatabasePromise;
+}
+
+/** Turns an IDBRequest into a promise of its result. */
+function requestToPromise(request) {
+  return new Promise((resolve, reject) => {
+    request.addEventListener('success', () => resolve(request.result));
+    request.addEventListener('error', () => reject(request.error));
+  });
+}
+
+/** Resolves when a transaction has been written to disk. */
+function transactionDone(transaction) {
+  return new Promise((resolve, reject) => {
+    transaction.addEventListener('complete', () => resolve());
+    transaction.addEventListener('error', () => reject(transaction.error));
+    transaction.addEventListener('abort', () => reject(transaction.error ?? new Error('The database write was cancelled.')));
+  });
+}
+
+async function readOne(storeName, key) {
+  const database = await openDatabase();
+  const transaction = database.transaction(storeName, 'readonly');
+  const store = transaction.objectStore(storeName);
+  return requestToPromise(store.get(key));
+}
+
+async function readAll(storeName) {
+  const database = await openDatabase();
+  const transaction = database.transaction(storeName, 'readonly');
+  const store = transaction.objectStore(storeName);
+  return requestToPromise(store.getAll());
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+/** Returns the stored value, or `fallback` when there is none. */
+export async function getSetting(key, fallback = null) {
+  const value = await readOne(STORE_SETTINGS, key);
+  if (value === undefined) {
+    return fallback;
+  }
+  return value;
+}
+
+export async function setSetting(key, value) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_SETTINGS, 'readwrite');
+  transaction.objectStore(STORE_SETTINGS).put(value, key);
+  await transactionDone(transaction);
+}
+
+export async function deleteSetting(key) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_SETTINGS, 'readwrite');
+  transaction.objectStore(STORE_SETTINGS).delete(key);
+  await transactionDone(transaction);
+}
+
+// ---------------------------------------------------------------------------
+// Tracks
+// ---------------------------------------------------------------------------
+
+export async function getAllTracks() {
+  return readAll(STORE_TRACKS);
+}
+
+export async function getTrack(id) {
+  const track = await readOne(STORE_TRACKS, id);
+  if (track === undefined) {
+    return null;
+  }
+  return track;
+}
+
+/** Writes several track records in one transaction (all or nothing). */
+export async function putTracks(tracks) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_TRACKS, 'readwrite');
+  const store = transaction.objectStore(STORE_TRACKS);
+  for (const track of tracks) {
+    store.put(track);
+  }
+  await transactionDone(transaction);
+}
+
+export async function putTrack(track) {
+  await putTracks([track]);
+}
+
+/** Removes every track record (used when pairing with a different computer). */
+export async function clearTracks() {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_TRACKS, 'readwrite');
+  transaction.objectStore(STORE_TRACKS).clear();
+  await transactionDone(transaction);
+}
+
+// ---------------------------------------------------------------------------
+// Pending events
+// ---------------------------------------------------------------------------
+
+/** @param {{ trackId: string, event: 'play'|'skip'|'complete'|'like', at: string }} event */
+export async function addPendingEvent(event) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PENDING_EVENTS, 'readwrite');
+  transaction.objectStore(STORE_PENDING_EVENTS).add(event);
+  await transactionDone(transaction);
+}
+
+export async function countPendingEvents() {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PENDING_EVENTS, 'readonly');
+  return requestToPromise(transaction.objectStore(STORE_PENDING_EVENTS).count());
+}

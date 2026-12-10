@@ -9,7 +9,8 @@
     "start": "electron .",
     "test": "node --test",
     "fetch-binaries": "node scripts/fetch-binaries.js",
-    "fetch-binaries:force": "node scripts/fetch-binaries.js --force"
+    "fetch-binaries:force": "node scripts/fetch-binaries.js --force",
+    "render-pwa-icons": "electron scripts/render-pwa-icons.js"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

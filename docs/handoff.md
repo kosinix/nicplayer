@@ -4,7 +4,8 @@ This document is the full brief for building the app. Read it completely before 
 Design mockups (for the human owner; may not be reachable from your environment):
 https://claude.ai/artifact/G5K6B6ExjNy9Tzn3NLYbMf
 
-> **Status (2026-12-11): Phases 1, 2 and 3 are complete. Next up is Phase 4 (PWA shell); see §11.**
+> **Status (2026-12-11): Phases 1–3 are complete. Phase 4 (PWA shell) is built and verified on the computer;
+> its real-phone check is pending (§11). Next up is Phase 5 (sync engine).**
 > What was built, installed and verified so far is in [completed.MD](completed.MD). Read it too:
 > it lists the existing modules and APIs you will build on, and facts about yt-dlp/Electron that
 > were verified the hard way.
@@ -54,6 +55,10 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
 | Firewall | Rule `nicplayer LAN server`: inbound TCP on the port, Private profile only; added from the app via one UAC prompt (Phase 3). |
 | Device auth | 32-byte keys, only SHA-256 hashes stored; pairing tokens in memory, single-use, 5 minutes (Phase 3). |
 | Playlist conflicts | Newer `updatedAt` wins; unknown songs are dropped (Phase 3). |
+| PWA code | Plain ES modules, no bundler/build step; deployed by `.github/workflows/pages.yml` (only `pwa/`) (Phase 4). |
+| PWA storage | OPFS `tracks/<id>.mp3`, `art/<id>.jpg` (temp name → SHA-256 check → `move()`); IndexedDB `nicplayer` with stores `settings`, `tracks`, `pendingEvents`, own small wrapper (Phase 4). |
+| Service worker | App shell only, stale-while-revalidate, bump `CACHE_VERSION` when files change; a test checks the file list (Phase 4). |
+| Lock-screen art | `data:` URL with real size; `<img>` uses object URLs (Phase 4). |
 
 ---
 
@@ -89,8 +94,11 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
   /scripts          fetch-binaries.js
   /tests            node --test (run: npm test --workspace desktop)
   /bin              bundled binaries: yt-dlp.exe, ffmpeg.exe, ffprobe.exe, deno.exe (gitignored, fetched by a script)
-/pwa                static PWA deployed to GitHub Pages
-  index.html, manifest.webmanifest, sw.js, /js, /css, /icons
+/pwa                static PWA deployed to GitHub Pages (Phase 4: see completed.MD for every module)
+  index.html, manifest.webmanifest, sw.js, /js, /js/views, /css, /fonts, /icons
+/scripts            serve-pwa.js (local static server for the PWA screens)
+/tests/pwa          node --test for the PWA's pure modules (npm run test:pwa)
+/.github/workflows  pages.yml (deploys /pwa)
 /shared             code shared by both, e.g. the radio queue builder and manifest schema
 /docs               this file and later notes
 ```
@@ -222,6 +230,9 @@ Use soft deletes (`deleted_at`) so the phone learns about deletions during sync.
 
 ## 7. Mobile PWA
 
+> ✅ **§7.1, §7.2 and §7.4 built in Phase 4** (completed.MD). §7.3 (sync) is Phase 5; §7.5 screens exist in a
+> simple form (Library: Songs only; Playlists is a placeholder; no song-options radio items yet).
+
 ### 7.1 Basics
 - Installable: `manifest.webmanifest` (name, icons 192/512, `display: standalone`, dark theme color),
   plus a service worker that caches the app shell only (not the music).
@@ -304,7 +315,8 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
    library, playback, tag editing, manual playlists.
 3. ✅ **LAN server and pairing** (completed 2026-12-11, see completed.MD): endpoints, auth, CORS, firewall rule, QR code.
    *Done when:* `curl` with a device key can fetch the manifest and an MP3 with a Range request.
-4. **PWA shell**: GitHub Pages deploy, install, pairing, OPFS storage, player with Media Session.
+4. 🟡 **PWA shell** (built 2026-12-11, see completed.MD; real-phone check pending): GitHub Pages deploy,
+   install, pairing, OPFS storage, player with Media Session.
 5. **Sync engine**: manifest diff, resumable downloads, deletions, playlists both ways, events.
    *Done when:* adding a song on the desktop and tapping Sync now on the phone makes it playable offline.
 6. **Radio v1**: YouTube Mix + same artist, neighbors table, phone queue builder, Radio screens.
@@ -343,46 +355,47 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 
 ---
 
-## 11. Start here: Phase 4 (PWA shell)
+## 11. Start here: finish Phase 4, then Phase 5 (sync engine)
 
-Phases 1–3 are done; read [completed.MD](completed.MD) first, especially "The API as built" in Phase 3.
-Then build Phase 4 (§7.1, §7.2, §7.4, §7.5, §6.2): the installable PWA on GitHub Pages, pairing from the QR
-link, OPFS storage and the player with Media Session.
-*Done when (proposed; confirm with the owner):* the PWA is deployed to `https://kosinix.github.io/nicplayer/`,
-installs from Android Chrome, pairs by scanning the desktop's QR code, downloads at least one track into OPFS
-and plays it offline with lock-screen controls. (The full sync engine is Phase 5.)
-As before, propose installs or new dependencies and wait for the owner's OK before running them. At the end
-of the phase, add a Phase 4 section to completed.MD and update this file for Phase 5.
+Read [completed.MD](completed.MD) first: "The API as built" (Phase 3) and all of Phase 4.
 
-**What already exists to build on**
-- The desktop API (Phase 3): `POST /pair`, `GET /manifest`, `GET /tracks/:id/audio|art` (Range), `POST /events`,
-  `POST /playlists`. CORS allows only `https://kosinix.github.io`. Shapes and errors: completed.MD.
-- Pairing link: `https://kosinix.github.io/nicplayer/?host=<ip>%3A<port>&t=<token>`. Read with
-  `URLSearchParams`; the token works once, for 5 minutes. Device name: let the user type one (prefill
-  something like "Android phone").
-- For testing without a phone: run the desktop app with `NICPLAYER_USER_DATA_DIR=<empty folder>`, make a
-  pairing code with `window.nicplayer.phone.createPairingCode()` (DevTools), and call the API with `curl`.
-  `desktop/tests/lan-server.test.js` shows every request shape.
-- `/pwa` and `/shared` are still empty placeholders (`pwa/.gitkeep`, `shared/package.json`).
+### 11.1 Finish Phase 4 (with the owner)
+1. Push `master` to `origin` (needs the owner's go-ahead) and enable Pages (Settings → Pages → Source:
+   "GitHub Actions"). Watch the "Deploy PWA to GitHub Pages" run; `https://kosinix.github.io/nicplayer/`
+   should then load. If the first run happened before Pages was enabled, re-run it from the Actions tab.
+2. Desktop: **Add firewall rule** on the Phone sync screen (one UAC prompt), then **Check again**.
+3. On the phone (Android Chrome 142+, same Wi-Fi): open the PWA, install it (⋮ → Add to home screen / Install),
+   then on the desktop **Show pairing QR code** and scan it. Tap **Pair** and allow local network access.
+4. Download a song, play it, check the lock screen (title, artist, art, controls), then turn Wi-Fi off and
+   play again. Write down: the permission name the Sync screen shows, whether the lock-screen art appears,
+   what Chrome's prompt and the denied state look like. Fix what is wrong, then mark Phase 4 ✅ in §9.
 
-**Before testing on the real phone (owner steps)**
-1. Click **Add firewall rule** on the desktop's Phone sync screen (one Windows UAC prompt), then **Check
-   again** should say "Port 8787 is open on private networks". Not done yet as of Phase 3.
-2. The phone must be on the same Wi-Fi (the laptop is `192.168.68.104`; consider a DHCP reservation).
-3. The GitHub repository `kosinix/nicplayer` needs Pages enabled with "GitHub Actions" as the source.
+### 11.2 Phase 5: sync engine (§7.3)
+*Done when:* adding a song on the desktop and tapping Sync now on the phone makes it playable offline.
 
-**Things Phase 4 will need to decide or build (propose before doing):**
-1. **PWA code style:** plain ES modules with no bundler, like the desktop UI (recommended), or a build step.
-2. **Deploy:** a GitHub Actions workflow that publishes only `/pwa` (e.g. `actions/upload-pages-artifact` +
-   `actions/deploy-pages`; verify current major versions). Relative paths throughout (served under `/nicplayer/`).
-3. **Icons:** 192/512 PNG (and maskable). They need to be made; propose how (draw an SVG, convert once).
-4. **Service worker:** app shell only, versioned cache, never caches music or LAN requests.
-5. **Local Network Access on the phone:** confirm the permission name Chrome answers to, that the first
-   fetch must follow a tap, and what the denied state looks like. Every LAN fetch passes `targetAddressSpace: "local"`.
-6. **Storage:** OPFS `tracks/<id>.mp3`, `art/<id>.jpg`; IndexedDB for pairing `{host, deviceId, deviceKey}`,
-   metadata, playlists. Decide whether to use the raw IndexedDB API or a tiny helper (no dependency preferred).
-7. **Media Session:** artwork from OPFS needs an object URL or a data URL; check what Android shows on the lock screen.
-8. **Clock offset:** the manifest's `serverTime` lets the phone correct its clock before sending playlist
-   `updatedAt` values (needed in Phase 5; store the offset now).
+**What already exists (Phase 4):**
+- `pwa/js/sync-service.js` — `checkComputer()` (manifest + clock offset + merge) and `downloadTracks(ids)`
+  (one by one, whole file, wake lock, stops on lost connection). Phase 5 turns this into one "Sync now".
+- `pwa/js/library-records.js` — `mergeManifestTracks`, `needsDownload` (new or sha256 changed, never deleted ones).
+- `pwa/js/track-files.js` — safe writes (temp name, hash check, `move()`), `deleteTrackFiles`, `deleteTemporaryFiles`.
+- IndexedDB `pendingEvents` already fills with play/skip/complete/like (corrected time); `settings.clockOffsetMs`
+  is stored; `correctedNowIso()` in `clock-offset.js`.
+- The Playlists tab is a placeholder; the Library has Songs only (no Artists/Playlists tabs yet).
+
+**To decide or build (propose before doing):**
+1. **Resumable downloads:** Range requests (`Range: bytes=<written>-`) appending to the `.partial` file instead
+   of the whole file in memory; `deleteTemporaryFiles()` currently throws partials away at the start of a run.
+   Hashing then needs the whole file read back (fine for MP3 sizes) or an incremental hash (no Web Crypto streaming).
+2. **One "Sync now":** order per §7.3: push `pendingEvents` (`POST /events`, max 1000 per batch, then delete
+   them) and local playlist edits (`POST /playlists`), then manifest, then downloads, then deletions.
+3. **Deletions:** the "Remove songs deleted on the computer" setting (default on?) and what happens to a deleted
+   song that is playing (`player.removeTrack`).
+4. **Playlists on the phone:** store manifest playlists in IndexedDB (new store → database version 2 with an
+   upgrade step), show them in the Playlists tab, allow phone-made playlists (UUID, `origin: 'phone'`,
+   `updatedAt` via `correctedNowIso`).
+5. **Banner "N new tracks · Sync now"** should come from a manifest check on app open (only possible after a tap
+   on Android? test whether a no-gesture fetch works once the permission is granted).
+6. Songs the manifest no longer lists at all are kept as is for now (`mergeManifestTracks`); decide.
 
 **Known issues carried over:** YouTube's bot check can fail several parallel downloads (Retry works).
+Phase 6 will need `/shared/radio-queue.js` inside the deployed `pwa/`: copy it in the workflow, or keep a copy.
