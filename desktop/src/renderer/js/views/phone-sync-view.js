@@ -261,8 +261,9 @@ export function createPhoneSyncView(context) {
       return;
     }
     firewallText.textContent = result.message;
-    // A block rule must be removed by hand; adding ours would not help.
-    addRuleButton.hidden = result.state === 'blocked';
+    // Every other state, "blocked" included, is fixed by "Add firewall rule":
+    // it adds our rule and turns off block rules on the app.
+    addRuleButton.hidden = false;
   }
 
   async function checkFirewall() {

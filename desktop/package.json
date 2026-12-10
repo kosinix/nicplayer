@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Electron desktop app: downloads YouTube audio with yt-dlp, converts to MP3, serves the library to the phone.",
+  "author": "kosinix",
   "type": "module",
   "main": "src/main/main.js",
   "scripts": {
@@ -10,7 +11,8 @@
     "test": "node --test",
     "fetch-binaries": "node scripts/fetch-binaries.js",
     "fetch-binaries:force": "node scripts/fetch-binaries.js --force",
-    "render-pwa-icons": "electron scripts/render-pwa-icons.js"
+    "render-icons": "electron scripts/render-icons.js",
+    "dist": "node scripts/check-binaries-before-build.js && electron-builder --win --config electron-builder.json"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
@@ -18,6 +20,7 @@
     "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
-    "electron": "45.7.0"
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
   }
 }

@@ -432,7 +432,7 @@ the Inter font files were copied from `desktop/src/renderer/fonts/`.
 ```
 .github/workflows/pages.yml     deploys pwa/ only, on pushes to master touching pwa/ (or by hand)
 scripts/serve-pwa.js            npm run serve-pwa: pwa/ at http://localhost:5173/nicplayer/ (screens only)
-desktop/scripts/render-pwa-icons.js   npm run render-pwa-icons (in desktop/): SVG -> PNG with Electron
+desktop/scripts/render-pwa-icons.js   npm run render-pwa-icons (in desktop/): SVG -> PNG with Electron (Phase 8: renamed render-icons.js)
 tests/pwa/                      npm run test:pwa (node --test)
 pwa/
   index.html                    shell + CSP (connect-src 'self' http: for the LAN)
@@ -631,3 +631,118 @@ As in Phase 4 (§ "How it was tested"), plus:
 - Liked songs are sent to the computer as "like" events only; unliking is not sent, and likes made on the desktop
   do not come to the phone (the manifest has no likes).
 - **YouTube's bot check** with parallel downloads (carried over), unchanged.
+
+---
+
+## Phase 8: Polish (built 2026-12-11; owner check pending)
+
+**Goal:** package the desktop app as a Windows installer. Phases 6 and 7 (Radio) were deferred by the owner. The
+owner had no notes on the phone screens from the real-phone check, so the phone side was left as it is.
+
+**Done when (agreed with the owner):** `npm run dist` builds an installer; it installs without administrator rights
+and starts from the Start menu; the installed app opens the existing library and can download a song; "Update
+yt-dlp" and the firewall check work; the phone syncs with the installed app without pairing again.
+
+**Status:** built and verified on this computer with a **throwaway** data folder (below). The checks that need the
+owner's real library, a UAC prompt and the phone are listed in handoff.md §11.
+
+| Check | Result |
+|---|---|
+| `npm run dist` builds an installer | ✅ `desktop/dist/nicplayer-setup-0.1.0.exe`, **279 MB** (the app unpacked is 835 MB, mostly ffmpeg + ffprobe at 165 MB each) |
+| Installs without administrator rights | ✅ silent install (`/S`), exit 0, no UAC prompt: `%LOCALAPPDATA%\Programs\nicplayer-desktop`, Start menu and desktop shortcuts "nicplayer", "nicplayer 0.1.0" under Installed apps (HKCU, `/currentuser` uninstaller) |
+| Installing over an older install | ✅ the second build installed over the first; the app kept working on the same data |
+| Bundled programs found | ✅ `resources\bin\` (yt-dlp, ffmpeg, ffprobe, deno, versions.json); yt-dlp 2026.12.06 reported by the app |
+| A real download in the installed app | ✅ (on the unpacked build, same files) `9bZkp7q19f0` → MP3 7,630,347 bytes (same as Phase 3), title/artist tags with Korean intact, 720×720 embedded art, separate JPG |
+| Database and LAN server | ✅ throwaway `library.db` opened, the song listed; LAN server running on 8787 |
+| "Update yt-dlp" | ✅ ran (`yt-dlp is up to date`); the `resources\bin` folder is writable by the user (Full control), so a real update can replace the exe |
+| Firewall check from the installed exe | ✅ reported **blocked**: Windows had added two Block rules for the installed `nicplayer.exe` on its first start (its "Allow access?" prompt was not answered with Allow). Led to the change below |
+
+### Installed
+
+| What | Version | Where | How |
+|---|---|---|---|
+| electron-builder (dev dependency) | 26.18.0, pinned exactly | `node_modules`, `desktop/package.json` | `cd desktop && npm install electron-builder@26.18.0 --save-dev --save-exact` (271 packages) |
+| electron-builder's tools | NSIS 3.0.4.1, nsis-resources 3.4.1, 7zip, icons bundle; Electron 45.7.0 zip | `%LOCALAPPDATA%\electron-builder\Cache` | Downloaded on the first `npm run dist` |
+| nicplayer 0.1.0 (the app itself, for testing) | 0.1.0 | `%LOCALAPPDATA%\Programs\nicplayer-desktop` | `dist\nicplayer-setup-0.1.0.exe /S`; remove with "Uninstall nicplayer.exe" or Installed apps |
+
+`npm audit` lists 12 warnings (11 moderate, 1 high), all in electron-builder's build-time dependencies;
+`npm audit --omit=dev` (what ships in the app): **0**. Nothing was installed globally.
+
+### What was built
+
+```
+desktop/
+  electron-builder.json             NEW: appId, productName "nicplayer", files (src + package.json, minus
+                                    better-sqlite3's C sources and non-Windows prebuilds), bin -> resources/bin,
+                                    npmRebuild false, NSIS one-click per-user installer
+  package.json                      + author; scripts "dist", "render-icons" (was render-pwa-icons)
+  build/icon.png                    NEW: 256x256 app icon (electron-builder makes the .exe icon from it)
+  scripts/render-icons.js           renamed from render-pwa-icons.js; also writes build/icon.png
+  scripts/check-binaries-before-build.js  NEW: "npm run dist" stops if desktop/bin is incomplete
+  src/main/binaries.js              resources/bin when running from app.asar, desktop/bin otherwise
+  src/main/main.js                  data folder pinned to %APPDATA%\nicplayer-desktop; packaged-aware
+                                    "missing programs" advice; firewall gets process.execPath
+  src/main/lan/firewall.js          "Add firewall rule" also disables inbound Block rules on the app's exe
+  src/renderer/js/views/phone-sync-view.js  "Add firewall rule" shown for the "blocked" state too
+  tests/lan-helpers.test.js         + test for the block-rule part of the command
+```
+
+### Decisions made during Phase 8 (approved by the owner)
+
+- **electron-builder + NSIS, one-click, per user** (not Electron Forge/Squirrel, not Program Files): no admin
+  rights, and the install folder is writable, so `yt-dlp -U` keeps working. Reinstalling puts back the bundled
+  yt-dlp, which is fine (it is as new as the build).
+- **Not signed.** Windows SmartScreen warns once ("More info → Run anyway").
+- **Data folder stays `%APPDATA%\nicplayer-desktop`** for both `npm start` and the installed app, set explicitly in
+  `main.js`. Without it, the installed app (productName "nicplayer") would have used `%APPDATA%\nicplayer`: an
+  empty library and unpaired phones. `NICPLAYER_USER_DATA_DIR` still wins (tests).
+- **Phone screens unchanged:** the owner had no notes from the real-phone check.
+
+### Problems found and fixed
+
+- **`$comment` in electron-builder.json** is refused by its schema check; removed (the explanation is here instead).
+- **electron-builder tried to rebuild better-sqlite3 with node-gyp** and failed ("Could not find any Visual Studio
+  installation"). Not needed: better-sqlite3 13 loads its Node-API prebuild in Electron (Phase 1). Fixed with
+  `"npmRebuild": false`. The failed attempt had left an empty `node_modules/better-sqlite3/build` folder, which was
+  removed (the loader looks there first).
+- **Block rules on the installed exe:** the old message sent the user to "Windows Defender Firewall with Advanced
+  Security". "Add firewall rule" now also runs
+  `Get-NetFirewallApplicationFilter -Program <exe> | Get-NetFirewallRule | Where Inbound | Where Block |
+  Disable-NetFirewallRule` in the same elevated PowerShell (one UAC prompt). Disabled, not deleted, so Windows
+  has a rule for the program and should not ask "Allow access?" again. Verified without admin rights: the command
+  parses with no errors and its selection finds exactly the two Block rules. **Not yet run elevated** (it needs the
+  owner to answer the UAC prompt).
+
+### Verified facts (useful later)
+
+- electron-builder names the install folder after package.json `name` (`nicplayer-desktop`), and the exe and
+  shortcuts after `productName` (`nicplayer.exe`, "nicplayer").
+- electron-builder with this npm workspace: it finds the workspace root and packs the hoisted `node_modules`
+  correctly (better-sqlite3 unpacked from the asar automatically, qrcode-generator inside it). **But** the
+  symlinked `nicplayer-shared` workspace arrives with only its `package.json`: today `shared/` has no `.js` files
+  and nothing imports it. When Radio adds `shared/radio-queue.js`, check that it is packed (or add it to `files`).
+- Windows adds the Block/Allow rules (TCP and UDP, Private + Public) per **exe path**: the unpacked build in
+  `desktop\dist\win-unpacked` and the installed exe each got their own pair. The port rule does not depend on them.
+- `binaries.js` cannot use `app.isPackaged` (plain-Node tests load it), so it checks whether its own path is inside
+  `app.asar`.
+
+### How it was tested (repeatable)
+
+1. `npm run dist` in `desktop/`.
+2. Throwaway data folder prepared with the app's own `openDatabase()` plus a `library_directory` setting pointing at
+   a throwaway library folder (so test downloads never land in `Music\nicplayer`).
+3. `NICPLAYER_USER_DATA_DIR=<folder> <exe> --remote-debugging-port=9223`, first `desktop\dist\win-unpacked\nicplayer.exe`,
+   then the installed one; `window.nicplayer.*` called over the DevTools protocol.
+4. `dist\nicplayer-setup-0.1.0.exe /S` to install (and again to install over it).
+
+`npm test --workspace desktop`: **131 tests, all passing** (130 before, 1 new). PWA unchanged.
+
+### Known issues (not fixed)
+
+- Firewall clutter from testing: Allow rules for `desktop\dist\win-unpacked\nicplayer.exe` (harmless; delete them
+  in "Windows Defender Firewall with Advanced Security" if wanted).
+- The "nicplayer LAN server" port rule is **not present** on this computer right now (the check said "missing" with
+  the old code too). The phone worked in the real-phone check probably through Windows' Allow rules for
+  `electron.exe`. The installed app needs the port rule: click "Add firewall rule" once.
+- The installer is large (279 MB) because of the full ffmpeg/ffprobe builds; a smaller build could come later.
+- **YouTube's bot check** with parallel downloads (carried over).

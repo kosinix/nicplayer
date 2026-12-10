@@ -9,7 +9,12 @@
 //   Windows UAC prompt. The same command is shown in the UI to run by hand.
 // - Gotcha: the first time a program listens, Windows may ask "Allow access?". If
 //   that dialog is cancelled, Windows adds BLOCK rules for the program
-//   (electron.exe), and a block rule beats our allow rule. The check reports those.
+//   (electron.exe, or nicplayer.exe once installed), and a block rule beats our
+//   allow rule. The check reports those, and "Add firewall rule" turns them off in
+//   the same elevated command. They are disabled, not deleted: a disabled rule
+//   still exists, so Windows does not ask "Allow access?" again.
+//   Verified on Windows 11 (Phase 8): the installed nicplayer.exe got two such
+//   block rules (TCP and UDP) on its first start.
 //
 // PowerShell scripts are passed with -EncodedCommand (UTF-16LE, base64), so paths
 // and quotes never need escaping on the command line.
@@ -43,14 +48,25 @@ function runPowerShell(scriptText, timeoutMs) {
   return runProcess('powershell.exe', powerShellArguments, { timeoutMs });
 }
 
-/** The commands that create (or re-create) the rule. Also shown to the user. */
-export function buildAddRuleCommand(port) {
+/**
+ * The commands that create (or re-create) the rule and turn off inbound block
+ * rules on this app's executable. Also shown to the user to run by hand.
+ * @param {number} port
+ * @param {string} programPath  the running executable (process.execPath)
+ */
+export function buildAddRuleCommand(port, programPath) {
   const ruleName = powerShellString(FIREWALL_RULE_NAME);
-  return (
-    `Remove-NetFirewallRule -DisplayName ${ruleName} -ErrorAction SilentlyContinue; ` +
+  const removeOldRule = `Remove-NetFirewallRule -DisplayName ${ruleName} -ErrorAction SilentlyContinue`;
+  const addRule =
     `New-NetFirewallRule -DisplayName ${ruleName} -Direction Inbound -Action Allow ` +
-    `-Protocol TCP -LocalPort ${port} -Profile Private`
-  );
+    `-Protocol TCP -LocalPort ${port} -Profile Private`;
+  const disableBlockRules =
+    `Get-NetFirewallApplicationFilter -Program ${powerShellString(programPath)} -ErrorAction SilentlyContinue | ` +
+    'Get-NetFirewallRule | ' +
+    "Where-Object { $_.Direction -eq 'Inbound' } | " +
+    "Where-Object { $_.Action -eq 'Block' } | " +
+    'Disable-NetFirewallRule';
+  return `${removeOldRule}; ${addRule}; ${disableBlockRules}`;
 }
 
 function buildCheckScript(programPath) {
@@ -120,7 +136,7 @@ export function interpretFirewallCheck(raw, port) {
       message:
         `Windows Firewall has a rule that blocks this app on private networks (${ruleNames}). ` +
         'It was probably created when a Windows "Allow access?" prompt was cancelled. ' +
-        'Open "Windows Defender Firewall with Advanced Security", Inbound Rules, and disable or delete it.',
+        'Click "Add firewall rule" to turn it off (one Windows permission prompt).',
     };
   }
 
@@ -183,14 +199,16 @@ export async function checkFirewall({ port, programPath }) {
 }
 
 /**
- * Adds the rule through an elevated PowerShell (one UAC prompt).
+ * Adds the rule and turns off block rules on the app, through an elevated
+ * PowerShell (one UAC prompt).
  * Resolves { ok: true } or { ok: false, cancelled?, error }.
  */
-export async function addFirewallRule(port) {
+export async function addFirewallRule({ port, programPath }) {
   // Runs elevated: create the rule, exit 0 on success, 1 on failure.
   const elevatedScript = `
+    $ErrorActionPreference = 'Stop'
     try {
-      ${buildAddRuleCommand(port)} -ErrorAction Stop | Out-Null
+      ${buildAddRuleCommand(port, programPath)} | Out-Null
       exit 0
     } catch {
       exit 1

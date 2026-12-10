@@ -36,12 +36,31 @@ const rendererHtmlPath = path.join(currentDirectory, '..', 'renderer', 'index.ht
 // Custom schemes must be registered before the app is ready (Electron rule).
 registerMediaSchemeAsPrivileged();
 
+// The data folder (library.db, settings, paired phones) is always
+// %APPDATA%\nicplayer-desktop, whether the app runs from the repository or is
+// installed. Electron would otherwise name it after the app ("nicplayer" once
+// installed, via electron-builder's productName) and the installed app would
+// start with an empty library and unpaired phones.
+const USER_DATA_FOLDER_NAME = 'nicplayer-desktop';
+
 // For testing only: NICPLAYER_USER_DATA_DIR points the app at a throwaway data
 // folder (its own library.db and settings), so tests never touch the real library.
 // Must be set before "ready". Normal starts do not set it.
 const testUserDataDirectory = process.env.NICPLAYER_USER_DATA_DIR;
-if (testUserDataDirectory !== undefined && testUserDataDirectory !== '') {
+const hasTestUserDataDirectory = testUserDataDirectory !== undefined && testUserDataDirectory !== '';
+if (hasTestUserDataDirectory) {
   app.setPath('userData', testUserDataDirectory);
+} else {
+  const normalUserDataDirectory = path.join(app.getPath('appData'), USER_DATA_FOLDER_NAME);
+  app.setPath('userData', normalUserDataDirectory);
+}
+
+/** What to do about missing binaries: differs between the repository and the installed app. */
+function buildMissingBinariesAdvice() {
+  if (app.isPackaged) {
+    return 'The installation is incomplete. Install nicplayer again.';
+  }
+  return 'Run "npm run fetch-binaries" in the project folder, then start the app again.';
 }
 
 let mainWindow = null;
@@ -75,13 +94,13 @@ async function startApplication() {
     dialog.showErrorBox(
       'Missing programs',
       `These bundled programs were not found:\n\n${missingBinaries.join('\n')}\n\n` +
-        'Run "npm run fetch-binaries" in the project folder, then start the app again.',
+        buildMissingBinariesAdvice(),
     );
     app.quit();
     return;
   }
 
-  // %APPDATA%\nicplayer-desktop\library.db (the folder name comes from package.json "name").
+  // %APPDATA%\nicplayer-desktop\library.db (see USER_DATA_FOLDER_NAME).
   const databasePath = path.join(app.getPath('userData'), 'library.db');
   const database = openDatabase(databasePath);
 
@@ -150,8 +169,8 @@ async function startApplication() {
       // The block-rule check looks for rules on this executable (electron.exe in
       // development, the packaged app's exe later).
       check: (port) => checkFirewall({ port, programPath: process.execPath }),
-      addRule: (port) => addFirewallRule(port),
-      buildCommand: (port) => buildAddRuleCommand(port),
+      addRule: (port) => addFirewallRule({ port, programPath: process.execPath }),
+      buildCommand: (port) => buildAddRuleCommand(port, process.execPath),
     },
   });
   // A failure (e.g. port in use) is shown on the Phone sync screen; the rest of

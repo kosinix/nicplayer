@@ -190,11 +190,22 @@ test('firewall: a block rule on the app for private networks wins over our rule'
 });
 
 test('the firewall command opens the port on private networks only', () => {
-  const command = buildAddRuleCommand(8787);
+  const command = buildAddRuleCommand(8787, 'C:\\Apps\\nicplayer.exe');
   assert.match(command, /-LocalPort 8787/);
   assert.match(command, /-Profile Private/);
   assert.match(command, /-Direction Inbound -Action Allow -Protocol TCP/);
   assert.match(command, /'nicplayer LAN server'/);
+});
+
+test('the firewall command turns off inbound block rules on the app, and only those', () => {
+  const command = buildAddRuleCommand(8787, "C:\\Users\\O'Brien\\nicplayer.exe");
+  // The path is a PowerShell string literal with the ' doubled.
+  assert.match(command, /-Program 'C:\\Users\\O''Brien\\nicplayer\.exe'/);
+  assert.match(command, /\$_\.Direction -eq 'Inbound'/);
+  assert.match(command, /\$_\.Action -eq 'Block'/);
+  assert.match(command, /Disable-NetFirewallRule$/);
+  // Disabled, never deleted: a deleted rule makes Windows ask "Allow access?" again.
+  assert.doesNotMatch(command, /Remove-NetFirewallRule[^;]*Block/);
 });
 
 // ---------------------------------------------------------------------------

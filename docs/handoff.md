@@ -5,7 +5,8 @@ Design mockups (for the human owner; may not be reachable from your environment)
 https://claude.ai/artifact/G5K6B6ExjNy9Tzn3NLYbMf
 
 > **Status (2026-12-11): Phases 1–5 are complete (4 and 5 passed the real-phone check). Phases 6 and 7
-> (Radio) are deferred by the owner. Next up is Phase 8 (Polish), §11.**
+> (Radio) are deferred by the owner. Phase 8 (Polish: the Windows installer) is built and verified on a throwaway
+> data folder; the owner's check is next, §11.**
 > What was built, installed and verified so far is in [completed.MD](completed.MD). Read it too:
 > it lists the existing modules and APIs you will build on, and facts about yt-dlp/Electron that
 > were verified the hard way.
@@ -331,8 +332,9 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 6. ⏸ **Radio v1** (deferred by the owner, 2026-12-11): YouTube Mix + same artist, neighbors table, phone queue
    builder, Radio screens.
 7. ⏸ **Radio v2+** (deferred by the owner, 2026-12-11): Last.fm, audio features, co-play history, suggestions.
-8. **Polish** (next): permission-denied screen, re-pairing, storage display, error states, packaging the
-   desktop app as a Windows installer.
+8. **Polish** (built 2026-12-11, see completed.MD; owner check pending, §11): Windows installer
+   (`npm run dist`), "Add firewall rule" also turns off block rules on the app. The phone screens were left as
+   they are (the owner had no notes from the real-phone check).
 
 ---
 
@@ -365,35 +367,31 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 
 ---
 
-## 11. Start here: Phase 8 (Polish)
+## 11. Start here: the owner's check of Phase 8, then what's next
 
-Read [completed.MD](completed.MD) first: "The API as built" (Phase 3), Phase 4 and Phase 5.
+Read [completed.MD](completed.MD) first: Phase 8 (and "The API as built" in Phase 3 if you touch the LAN side).
 
 ### 11.1 Phases 4 and 5: done
 The real-phone check (install, pairing, Local Network Access prompt, lock screen, Sync now, offline playback,
 quiet check banner, resumed download, phone playlists) passed on 2026-12-11. For a later real-phone check,
 repeat the same steps: push, Pages deploy, firewall rule, scan the QR code, then exercise the new feature.
 
-### 11.2 Phase 8: Polish (§9)
-Scope from §9: permission-denied screen, re-pairing, storage display, error states, packaging the desktop app
-as a Windows installer. *Done when:* to propose with the owner.
+### 11.2 Phase 8: the owner's check
+The installer is built (`cd desktop && npm run dist` → `desktop/dist/nicplayer-setup-0.1.0.exe`) and nicplayer
+0.1.0 is already installed on this computer (`%LOCALAPPDATA%\Programs\nicplayer-desktop`). Steps for the owner:
+1. Close any `npm start` copy, then open **nicplayer** from the Start menu. It must show the existing library
+   (it uses the same `%APPDATA%\nicplayer-desktop` data folder as `npm start`).
+2. Phone sync screen → **Check** the firewall: expect "blocked" (Windows added Block rules for the installed exe).
+   Click **Add firewall rule**, answer Yes to the Windows prompt; expect "Port 8787 is open on private networks."
+   (This is the first elevated run of the new block-rule step.)
+3. On the phone: Sync now, without pairing again. Then download one song on the desktop and sync it.
+4. Settings → Update yt-dlp.
 
-**What already exists (simple versions, Phases 4–5):**
-- Permission help screen (`pwa/js/views/pairing-views.js`, "permission-help"), reached from a Sync error.
-- Re-pairing: "Pair a different computer" on the Sync screen; pairing another host clears the old library.
-- Storage: usage bar, `persist()` result and the remove-deleted setting on the Sync screen.
-- Error messages per kind in `desktop-client.js` / `sync-service.js` (unreachable, timeout, unpaired,
-  permission-denied, storage-full).
-- The desktop runs only from the repository (`npm start`); there is no installer yet.
+If all pass, mark Phase 8 complete in §9 and completed.MD. Rebuild the installer after any code change
+(`npm run dist`) and install it over the old one (no uninstall needed).
 
-**To decide or build (propose before doing):**
-1. **Windows installer:** which tool (e.g. electron-builder or Electron Forge; verify current versions), NSIS or
-   another target, where `desktop/bin/*` (yt-dlp, ffmpeg, ffprobe, deno) go in the package, how "Check for update"
-   for yt-dlp works when the app is installed under Program Files (write access), app icon, and whether to sign.
-   Installs need the owner's OK.
-2. Firewall rule and the packaged `electron.exe` path (the rule is port-based, so it should still work: verify).
-3. Which phone screens need better empty/error states (now that the owner has used them).
-4. Anything the owner noticed during the real-phone check.
+**After Phase 8:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
+(§11.3), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).
 
 ### 11.3 Deferred: Radio (Phases 6–7), notes for later
 - Tables `neighbors` and `mix_cache` exist (no repository functions); the manifest sends `neighbors: {}`
@@ -403,5 +401,8 @@ as a Windows installer. *Done when:* to propose with the owner.
   reaches the deployed `pwa/` (workflow copy, or a copy kept identical by a test as with `playlist-order.js`);
   phone storage for neighbors (IndexedDB version 3); radio screens (§7.5); likes (unliking is not sent, desktop
   likes do not reach the phone).
+- Packaging: electron-builder packs the symlinked `nicplayer-shared` workspace with only its `package.json`. Once
+  `shared/radio-queue.js` exists and the desktop imports it, check that it is inside `app.asar` (completed.MD,
+  Phase 8, "Verified facts").
 
 **Known issues carried over:** YouTube's bot check with parallel downloads (Retry works).
