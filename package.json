@@ -1,0 +1,17 @@
+{
+  "name": "nicplayer",
+  "private": true,
+  "description": "Personal music player: Electron desktop app (yt-dlp downloads) + Android PWA synced over the LAN.",
+  "type": "module",
+  "workspaces": [
+    "desktop",
+    "shared"
+  ],
+  "scripts": {
+    "start": "npm run start --workspace desktop",
+    "fetch-binaries": "npm run fetch-binaries --workspace desktop"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

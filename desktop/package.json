@@ -1,0 +1,21 @@
+{
+  "name": "nicplayer-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron desktop app: downloads YouTube audio with yt-dlp, converts to MP3, serves the library to the phone.",
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "fetch-binaries": "node scripts/fetch-binaries.js",
+    "fetch-binaries:force": "node scripts/fetch-binaries.js --force"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "nicplayer-shared": "*"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}

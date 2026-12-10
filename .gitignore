@@ -1,0 +1,14 @@
+node_modules/
+
+# Bundled binaries are fetched by desktop/scripts/fetch-binaries.js, never committed.
+desktop/bin/*
+!desktop/bin/.gitkeep
+
+# Build output (Windows installer, later phases)
+desktop/dist/
+desktop/out/
+
+# Editor / OS clutter
+.vscode/
+Thumbs.db
+*.log

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://i.ytimg.com; style-src 'self' 'unsafe-inline'">
+  <title>nicplayer</title>
+  <!-- Phase 1 test page: just enough UI to exercise the download pipeline.
+       The real design (sidebar, library, player) arrives in Phase 2. -->
+  <style>
+    :root { --accent: #F5A524; --panel: #1b1b1b; --muted: #999; }
+    body { margin: 0; background: #111; color: #eee; font-family: Inter, system-ui, sans-serif; font-size: 14px; }
+    main { padding: 1.5rem 2rem; max-width: 960px; }
+    h1 { margin: 0 0 1rem; }
+    h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .accent { color: var(--accent); }
+    .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    input[type=text] { background: var(--panel); color: #eee; border: 1px solid #333; border-radius: 6px; padding: .5rem .6rem; }
+    #url-input { flex: 1; min-width: 320px; }
+    button { background: var(--accent); color: #111; border: 0; border-radius: 6px; padding: .5rem 1rem; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #333; color: #eee; }
+    button:disabled { opacity: .5; cursor: default; }
+    .message { margin-top: .5rem; white-space: pre-wrap; }
+    .message.error { color: #ff6b6b; }
+    .card { background: var(--panel); border-radius: 8px; padding: 1rem; display: flex; gap: 1rem; margin-top: 1rem; }
+    .card img { width: 160px; border-radius: 6px; object-fit: cover; }
+    .card label { display: block; color: var(--muted); font-size: 12px; margin-top: .5rem; }
+    .card input { width: 360px; }
+    .job { background: var(--panel); border-radius: 8px; padding: .6rem .8rem; margin-bottom: .4rem; }
+    .job .title { font-weight: 600; }
+    .job .status { color: var(--muted); font-size: 12px; }
+    .job .error { color: #ff6b6b; font-size: 12px; white-space: pre-wrap; }
+    .bar { height: 4px; background: #333; border-radius: 2px; margin: .4rem 0; }
+    .bar > div { height: 100%; background: var(--accent); border-radius: 2px; width: 0; }
+    ul#tracks { padding-left: 1.2rem; }
+    #ytdlp-version { color: var(--muted); font-size: 12px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>nic<span class="accent">player</span> <span id="ytdlp-version"></span></h1>
+
+    <div class="row">
+      <input id="url-input" type="text" placeholder="Paste a YouTube link (Ctrl+V anywhere)">
+      <button id="fetch-button">Fetch info</button>
+    </div>
+    <div class="row" style="margin-top:.5rem">
+      <label><input id="split-checkbox" type="checkbox" checked> Split "Artist - Title"</label>
+    </div>
+    <div id="message" class="message"></div>
+
+    <div id="video-card" class="card" hidden>
+      <img id="video-thumbnail" alt="">
+      <div>
+        <div id="video-original-title" class="status"></div>
+        <label for="title-input">Title</label>
+        <input id="title-input" type="text">
+        <label for="artist-input">Artist</label>
+        <input id="artist-input" type="text">
+        <div class="row" style="margin-top:.8rem">
+          <button id="download-button">Download MP3</button>
+          <span id="video-duration" class="status"></span>
+        </div>
+      </div>
+    </div>
+
+    <h2>Queue</h2>
+    <div id="jobs"></div>
+
+    <h2>Recently added</h2>
+    <ul id="tracks"></ul>
+  </main>
+  <script type="module" src="./index.js"></script>
+</body>
+</html>
