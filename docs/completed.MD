@@ -923,3 +923,7 @@ tests/pwa/about-page.test.js      NEW (4 tests): runs the real sw.js in node:vm 
   GPL notice) plus GitHub's generated change list. Permission `contents: write` only, built-in token.
 - Action versions checked 2026-12-11: `actions/checkout@v7`, `actions/setup-node@v7`. No installs on this machine.
 - README: "Releasing the Windows installer".
+- Direct download links: the workflow also uploads the installer as `nicplayer-setup.exe` (in `SHA256SUMS.txt` too),
+  so the README and about-page buttons point to `releases/latest/download/nicplayer-setup.exe` and start the
+  download at once. `tests/scripts/download-links.test.js` (3 tests) keeps the links and the workflow in step. The
+  footer's "Releases" link still opens the releases list.

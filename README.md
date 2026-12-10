@@ -9,7 +9,7 @@
 Paste a YouTube link on your Windows PC and nicplayer saves it as a tagged MP3 with album art.
 Your Android phone syncs the library over home Wi-Fi and plays it anywhere, with no connection.
 
-[**⬇ Download for Windows**](https://github.com/kosinix/nicplayer/releases/latest) &nbsp;·&nbsp;
+[**⬇ Download for Windows**](https://github.com/kosinix/nicplayer/releases/latest/download/nicplayer-setup.exe) &nbsp;·&nbsp;
 [**📱 Open the phone app**](https://kosinix.github.io/nicplayer/) &nbsp;·&nbsp;
 [**🌐 Website**](https://kosinix.github.io/nicplayer/about/)
 
@@ -35,8 +35,9 @@ your computer directly on your home network.
 
 ### 1. Install on your computer
 
-1. Download **`nicplayer-setup-<version>.exe`** from the
-   [latest release](https://github.com/kosinix/nicplayer/releases/latest).
+1. Download the [**latest installer**](https://github.com/kosinix/nicplayer/releases/latest/download/nicplayer-setup.exe).
+   The [latest release](https://github.com/kosinix/nicplayer/releases/latest) page has the same file, what changed,
+   and checksums.
 2. Run it. It installs for your user only and does not ask for administrator rights.
 3. The installer isn't signed, so Windows SmartScreen may warn you the first time.
    Click **More info → Run anyway**.
@@ -115,8 +116,10 @@ tag exists, or the version isn't higher than the last release.
 
 Pushing the tag runs the [release workflow](.github/workflows/release.yml) on a GitHub Windows machine. It
 downloads the latest yt-dlp, ffmpeg and Deno, runs every test, builds the installer, and creates a **draft**
-release with the `.exe`, `SHA256SUMS.txt` and notes listing the bundled versions. Download the installer from the
-draft, check it, then click **Publish**. The download link above only sees published releases.
+release with `nicplayer-setup-<version>.exe`, the same file as `nicplayer-setup.exe`, `SHA256SUMS.txt` and notes
+listing the bundled versions. Download the installer from the draft, check it, then click **Publish**. The download
+links (`releases/latest/download/nicplayer-setup.exe`, here and on the website) only see published releases, and
+switch to the new installer the moment you publish.
 
 ### Project layout
 

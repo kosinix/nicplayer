@@ -90,7 +90,11 @@ jobs:
             ls desktop/dist
             exit 1
           fi
-          (cd desktop/dist && sha256sum "$INSTALLER_NAME" > SHA256SUMS.txt)
+          # The same installer under a name without the version, so one link always
+          # downloads the newest: releases/latest/download/nicplayer-setup.exe
+          # (README and site/index.html use it).
+          cp "desktop/dist/$INSTALLER_NAME" desktop/dist/nicplayer-setup.exe
+          (cd desktop/dist && sha256sum "$INSTALLER_NAME" nicplayer-setup.exe > SHA256SUMS.txt)
           cat desktop/dist/SHA256SUMS.txt
           node scripts/write-release-notes.js "$VERSION" release-notes.md
 
@@ -102,6 +106,7 @@ jobs:
           RELEASE_NOTES=$(cat release-notes.md)
           gh release create '${{ github.ref_name }}' \
             "desktop/dist/nicplayer-setup-$VERSION.exe" \
+            desktop/dist/nicplayer-setup.exe \
             desktop/dist/SHA256SUMS.txt \
             --draft \
             --title "nicplayer $VERSION" \
