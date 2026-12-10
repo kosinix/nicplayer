@@ -4,7 +4,7 @@
 
 # nicplayer
 
-**Your music from the computer, offline on your phone.**
+**No subscriptions. No ads. Just your music.**
 
 Paste a YouTube link on your Windows PC and nicplayer saves it as a tagged MP3 with album art.
 Your Android phone syncs the library over home Wi-Fi and plays it anywhere, with no connection.
