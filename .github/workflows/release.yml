@@ -1,0 +1,109 @@
+# Builds the Windows installer and puts it in a DRAFT GitHub Release.
+#
+# Runs when a version tag (v1.2.3) is pushed. "npm run release" makes the tag;
+# see the README's "Releasing" section. It can also be started by hand from the
+# Actions tab: pick the tag under "Use workflow from".
+#
+# The release stays a draft: download the installer, check it, then click
+# Publish. The README's download link (releases/latest) only sees published
+# releases.
+#
+# Runs on Windows because desktop/scripts/fetch-binaries.js unpacks zips with
+# Windows' tar.exe and the installer is built for Windows.
+# The gh CLI comes preinstalled on GitHub's runners.
+#
+# Action versions checked 2026-12-11 (latest releases): checkout v7, setup-node v7.
+
+name: Release desktop installer
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Make sure the workflow runs on a tag
+        if: github.ref_type != 'tag'
+        run: |
+          echo "This workflow must run on a version tag, not on the branch '${{ github.ref_name }}'."
+          echo "In the Actions tab, pick the tag under 'Use workflow from'."
+          exit 1
+
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check that the tag matches the desktop app's version
+        run: |
+          TAG_NAME='${{ github.ref_name }}'
+          PACKAGE_VERSION=$(node -p "require('./desktop/package.json').version")
+          EXPECTED_TAG="v$PACKAGE_VERSION"
+          if [ "$TAG_NAME" != "$EXPECTED_TAG" ]; then
+            echo "The tag is $TAG_NAME but desktop/package.json says version $PACKAGE_VERSION (expected tag $EXPECTED_TAG)."
+            echo "Make releases with 'npm run release', which changes the version and creates the tag together."
+            exit 1
+          fi
+          echo "VERSION=$PACKAGE_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Download the bundled programs (yt-dlp, ffmpeg, Deno)
+        run: npm run fetch-binaries
+
+      - name: Desktop tests
+        run: npm test --workspace desktop
+
+      - name: Phone app tests
+        run: npm run test:pwa
+
+      - name: Release script tests
+        run: npm run test:scripts
+
+      - name: Build the installer
+        working-directory: desktop
+        run: npm run dist
+
+      - name: Checksum and release notes
+        run: |
+          INSTALLER_NAME="nicplayer-setup-$VERSION.exe"
+          if [ ! -f "desktop/dist/$INSTALLER_NAME" ]; then
+            echo "The build did not produce desktop/dist/$INSTALLER_NAME."
+            ls desktop/dist
+            exit 1
+          fi
+          (cd desktop/dist && sha256sum "$INSTALLER_NAME" > SHA256SUMS.txt)
+          cat desktop/dist/SHA256SUMS.txt
+          node scripts/write-release-notes.js "$VERSION" release-notes.md
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # gh documents prepending to the generated notes with --notes (not --notes-file).
+        run: |
+          RELEASE_NOTES=$(cat release-notes.md)
+          gh release create '${{ github.ref_name }}' \
+            "desktop/dist/nicplayer-setup-$VERSION.exe" \
+            desktop/dist/SHA256SUMS.txt \
+            --draft \
+            --title "nicplayer $VERSION" \
+            --notes "$RELEASE_NOTES" \
+            --generate-notes

@@ -97,6 +97,27 @@ The phone app ([`pwa/`](pwa/)) and the website ([`site/`](site/)) are plain file
 Every push to `master` that changes either one deploys both to GitHub Pages
 ([workflow](.github/workflows/pages.yml)): the app at `/nicplayer/`, the website at `/nicplayer/about/`.
 
+### Releasing the Windows installer
+
+```bash
+npm run release              # picks the version, commits it, creates the tag (pushes nothing)
+git push origin master v0.2.0   # the command it prints; starts the release workflow
+```
+
+| Command | Version |
+|---|---|
+| `npm run release` | The version in `desktop/package.json` if it was never released, otherwise the next patch (`0.1.0` → `0.1.1`) |
+| `npm run release -- minor` / `major` | Next minor (`0.2.0`) or major (`1.0.0`) |
+| `npm run release -- 0.4.2` | Exactly that version |
+
+It asks before changing anything, and refuses when there are uncommitted changes, you're not on `master`, the
+tag exists, or the version isn't higher than the last release.
+
+Pushing the tag runs the [release workflow](.github/workflows/release.yml) on a GitHub Windows machine. It
+downloads the latest yt-dlp, ffmpeg and Deno, runs every test, builds the installer, and creates a **draft**
+release with the `.exe`, `SHA256SUMS.txt` and notes listing the bundled versions. Download the installer from the
+draft, check it, then click **Publish**. The download link above only sees published releases.
+
 ### Project layout
 
 ```

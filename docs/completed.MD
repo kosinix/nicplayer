@@ -882,8 +882,8 @@ tests/pwa/about-page.test.js      NEW (4 tests): runs the real sw.js in node:vm 
 
 ### Still to do (owner)
 
-1. Create release `v0.1.0` on GitHub and attach `desktop/dist/nicplayer-setup-0.1.0.exe`. Until then the download
-   links lead to an empty Releases page.
+1. Release `v0.1.0`: now `npm run release` and push the tag (see "Automated releases" below). Until then the
+   download links lead to an empty Releases page.
 2. Push, then check `https://kosinix.github.io/nicplayer/about/` and, on the phone with the app installed, that
    the about page opens (not the app).
 3. Before sharing widely: set the repository's description and website (the about page) on GitHub, and in the
@@ -904,3 +904,22 @@ tests/pwa/about-page.test.js      NEW (4 tests): runs the real sw.js in node:vm 
   PWA); the installer notices now carry a copy too.
 - `desktop/tests/licenses.test.js` (4 tests) fails if a bundled program has no notice, a referenced license file is
   missing, or the builder config stops shipping them.
+
+## Automated releases (built 2026-12-11; first run on GitHub pending)
+
+- `npm run release` (`scripts/release.js`): refuses on uncommitted changes, on a branch other than `master`, on an
+  existing tag, or on a version not higher than the latest `vX.Y.Z` tag (each with its own message). With no
+  argument it releases `desktop/package.json`'s version if that was never tagged, otherwise the next patch; also
+  `patch` / `minor` / `major` / an exact `X.Y.Z`. Asks y/n, writes the version into `desktop/package.json` and the
+  `desktop` entry of `package-lock.json` (only when it changes), commits "Release X.Y.Z", creates the annotated tag
+  `vX.Y.Z`, and prints the push and undo commands. It never pushes.
+- Version rules are plain functions in `scripts/release-version.js`; `tests/scripts/release-version.test.js`
+  (11 tests, `npm run test:scripts`). The full flow was also tried in a throwaway clone (n, detect, detect again,
+  minor, a lower version).
+- `.github/workflows/release.yml` runs on a `v*.*.*` tag push (or by hand on a tag) on `windows-latest`: checks the
+  tag equals `v` + `desktop/package.json`'s version, `npm ci`, `npm run fetch-binaries` (latest yt-dlp, ffmpeg,
+  Deno), desktop, PWA and script tests, `npm run dist`, `SHA256SUMS.txt`, then `gh release create --draft` with the
+  notes from `scripts/write-release-notes.js` (install steps, bundled versions from `bin/versions.json`, the FFmpeg
+  GPL notice) plus GitHub's generated change list. Permission `contents: write` only, built-in token.
+- Action versions checked 2026-12-11: `actions/checkout@v7`, `actions/setup-node@v7`. No installs on this machine.
+- README: "Releasing the Windows installer".

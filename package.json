@@ -12,7 +12,9 @@
     "start": "npm run start --workspace desktop",
     "fetch-binaries": "npm run fetch-binaries --workspace desktop",
     "serve-pwa": "node scripts/serve-pwa.js",
-    "test:pwa": "node --test \"tests/pwa/*.test.js\""
+    "test:pwa": "node --test \"tests/pwa/*.test.js\"",
+    "test:scripts": "node --test \"tests/scripts/*.test.js\"",
+    "release": "node scripts/release.js"
   },
   "engines": {
     "node": ">=22.12.0"

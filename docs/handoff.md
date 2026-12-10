@@ -394,6 +394,12 @@ small PWA change and check that the banner appears and Restart loads it.
 the last commit that changed `pwa/`. Owner still to do: the first GitHub Release with the installer, then check the
 page (also on the phone with the app installed) after the push.
 
+**Automated releases (built 2026-12-11, completed.MD "Automated releases"):** `npm run release` picks the version
+(never-released current version, else next patch; or `minor` / `major` / `X.Y.Z`), commits it and tags it, without
+pushing. Pushing the tag runs `.github/workflows/release.yml` (Windows runner): fetch binaries, all tests,
+`npm run dist`, then a **draft** GitHub Release with the installer, `SHA256SUMS.txt` and notes. The owner publishes
+it after checking. Not yet run on GitHub: the first real tag push is the test.
+
 **Next:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
 (§11.3), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).
 
