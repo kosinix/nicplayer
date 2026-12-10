@@ -6,20 +6,29 @@
 //                    "clockOffsetMs"  number (computer clock minus phone clock)
 //                    "lastManifestAt" ISO time of the last successful GET /manifest
 //                    "storagePersisted" boolean, the answer of navigator.storage.persist()
+//                    "removeDeletedSongs" boolean (default true), "Remove songs deleted on the computer"
+//                    "lastSyncAt"     ISO time of the last Sync now that finished without errors
 //   tracks         one record per song the computer has told us about (keyPath "id"):
 //                    the manifest fields { id, title, artist, durationSec, sha256, size,
 //                    hasArt, updatedAt, deletedAt } plus this phone's own fields:
 //                    savedSha256 (null until the MP3 is in OPFS), savedArt (boolean),
-//                    savedAt, liked
+//                    savedAt, liked, keepOffPhone, partialSha256 (see library-records.js)
 //   pendingEvents  play/skip/complete/like events waiting to be sent (autoIncrement key);
-//                    Phase 5's sync sends them with POST /events.
+//                    Sync now sends them with POST /events, then deletes them.
+//   playlists      (version 2) one record per playlist (keyPath "id"), see playlist-records.js
+//
+// Versions:
+//   1  Phase 4: settings, tracks, pendingEvents
+//   2  Phase 5: + playlists
+// createStores() only adds what is missing, so it upgrades from any older version.
 
 const DATABASE_NAME = 'nicplayer';
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 export const STORE_SETTINGS = 'settings';
 export const STORE_TRACKS = 'tracks';
 export const STORE_PENDING_EVENTS = 'pendingEvents';
+export const STORE_PLAYLISTS = 'playlists';
 
 let openDatabasePromise = null;
 
@@ -32,6 +41,9 @@ function createStores(database) {
   }
   if (!database.objectStoreNames.contains(STORE_PENDING_EVENTS)) {
     database.createObjectStore(STORE_PENDING_EVENTS, { autoIncrement: true });
+  }
+  if (!database.objectStoreNames.contains(STORE_PLAYLISTS)) {
+    database.createObjectStore(STORE_PLAYLISTS, { keyPath: 'id' });
   }
 }
 
@@ -47,7 +59,14 @@ function openDatabase() {
       createStores(request.result);
     });
     request.addEventListener('success', () => {
-      resolve(request.result);
+      const database = request.result;
+      // A newer copy of the app (opened in another tab after an update) wants to
+      // upgrade the database: let it, instead of blocking it. This tab reloads.
+      database.addEventListener('versionchange', () => {
+        database.close();
+        location.reload();
+      });
+      resolve(database);
     });
     request.addEventListener('error', () => {
       reject(new Error(`Could not open the phone's database: ${request.error?.message}`));
@@ -172,4 +191,66 @@ export async function countPendingEvents() {
   const database = await openDatabase();
   const transaction = database.transaction(STORE_PENDING_EVENTS, 'readonly');
   return requestToPromise(transaction.objectStore(STORE_PENDING_EVENTS).count());
+}
+
+/**
+ * The oldest pending events, at most `limit`, with their keys (to delete them
+ * once the computer has them).
+ * @returns {Promise<{ keys: number[], events: object[] }>}
+ */
+export async function readPendingEvents(limit) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PENDING_EVENTS, 'readonly');
+  const store = transaction.objectStore(STORE_PENDING_EVENTS);
+  const [keys, events] = await Promise.all([
+    requestToPromise(store.getAllKeys(null, limit)),
+    requestToPromise(store.getAll(null, limit)),
+  ]);
+  return { keys, events };
+}
+
+/** Deletes the events the computer has accepted. */
+export async function deletePendingEvents(keys) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PENDING_EVENTS, 'readwrite');
+  const store = transaction.objectStore(STORE_PENDING_EVENTS);
+  for (const key of keys) {
+    store.delete(key);
+  }
+  await transactionDone(transaction);
+}
+
+/** Removes every pending event (used when pairing with a different computer). */
+export async function clearPendingEvents() {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PENDING_EVENTS, 'readwrite');
+  transaction.objectStore(STORE_PENDING_EVENTS).clear();
+  await transactionDone(transaction);
+}
+
+// ---------------------------------------------------------------------------
+// Playlists
+// ---------------------------------------------------------------------------
+
+export async function getAllPlaylists() {
+  return readAll(STORE_PLAYLISTS);
+}
+
+export async function putPlaylist(playlist) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PLAYLISTS, 'readwrite');
+  transaction.objectStore(STORE_PLAYLISTS).put(playlist);
+  await transactionDone(transaction);
+}
+
+/** Replaces every playlist with `playlists`, in one transaction (all or nothing). */
+export async function replaceAllPlaylists(playlists) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PLAYLISTS, 'readwrite');
+  const store = transaction.objectStore(STORE_PLAYLISTS);
+  store.clear();
+  for (const playlist of playlists) {
+    store.put(playlist);
+  }
+  await transactionDone(transaction);
 }

@@ -4,8 +4,8 @@ This document is the full brief for building the app. Read it completely before 
 Design mockups (for the human owner; may not be reachable from your environment):
 https://claude.ai/artifact/G5K6B6ExjNy9Tzn3NLYbMf
 
-> **Status (2026-12-11): Phases 1–3 are complete. Phase 4 (PWA shell) is built and verified on the computer;
-> its real-phone check is pending (§11). Next up is Phase 5 (sync engine).**
+> **Status (2026-12-11): Phases 1–3 are complete. Phases 4 (PWA shell) and 5 (sync engine) are built and
+> verified on the computer; their real-phone check is pending (§11.1). Next up is Phase 6 (Radio v1).**
 > What was built, installed and verified so far is in [completed.MD](completed.MD). Read it too:
 > it lists the existing modules and APIs you will build on, and facts about yt-dlp/Electron that
 > were verified the hard way.
@@ -59,6 +59,11 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
 | PWA storage | OPFS `tracks/<id>.mp3`, `art/<id>.jpg` (temp name → SHA-256 check → `move()`); IndexedDB `nicplayer` with stores `settings`, `tracks`, `pendingEvents`, own small wrapper (Phase 4). |
 | Service worker | App shell only, stale-while-revalidate, bump `CACHE_VERSION` when files change; a test checks the file list (Phase 4). |
 | Lock-screen art | `data:` URL with real size; `<img>` uses object URLs (Phase 4). |
+| Sync | One "Sync now": events → playlist edits → manifest → deletions → downloads → missing art (Phase 5). |
+| Resumable downloads | Streamed into `tracks/<id>.mp3.partial` (commit every 2 MB), `Range: bytes=<size>-` when the record's `partialSha256` matches (Phase 5). |
+| Deleted songs | Setting "Remove songs deleted on the computer", default on; a song **playing** keeps its file until the next sync (Phase 5). |
+| Remove from phone | Sticks (`keepOffPhone`): Sync never re-downloads it; "On your computer only" list with Download (Phase 5). |
+| Phone playlists | IndexedDB `playlists` (database version 2), `changedOnPhone` until sent; manifest replaces the rest (Phase 5). |
 
 ---
 
@@ -230,8 +235,8 @@ Use soft deletes (`deleted_at`) so the phone learns about deletions during sync.
 
 ## 7. Mobile PWA
 
-> ✅ **§7.1, §7.2 and §7.4 built in Phase 4** (completed.MD). §7.3 (sync) is Phase 5; §7.5 screens exist in a
-> simple form (Library: Songs only; Playlists is a placeholder; no song-options radio items yet).
+> ✅ **§7.1, §7.2 and §7.4 built in Phase 4, §7.3 in Phase 5** (completed.MD). §7.5 screens: Library (Songs only,
+> no Artists tab), Playlists (list + one playlist, no "Your radios" row), Sync; no radio items in the song sheet yet.
 
 ### 7.1 Basics
 - Installable: `manifest.webmanifest` (name, icons 192/512, `display: standalone`, dark theme color),
@@ -317,7 +322,8 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
    *Done when:* `curl` with a device key can fetch the manifest and an MP3 with a Range request.
 4. 🟡 **PWA shell** (built 2026-12-11, see completed.MD; real-phone check pending): GitHub Pages deploy,
    install, pairing, OPFS storage, player with Media Session.
-5. **Sync engine**: manifest diff, resumable downloads, deletions, playlists both ways, events.
+5. 🟡 **Sync engine** (built 2026-12-11, see completed.MD; real-phone check pending): manifest diff, resumable
+   downloads, deletions, playlists both ways, events.
    *Done when:* adding a song on the desktop and tapping Sync now on the phone makes it playable offline.
 6. **Radio v1**: YouTube Mix + same artist, neighbors table, phone queue builder, Radio screens.
 7. **Radio v2+**: Last.fm, audio features, co-play history, suggestions.
@@ -355,47 +361,45 @@ Mix results that are NOT in the library become "Radio suggestions" on the deskto
 
 ---
 
-## 11. Start here: finish Phase 4, then Phase 5 (sync engine)
+## 11. Start here: phone check for Phases 4–5, then Phase 6 (Radio v1)
 
-Read [completed.MD](completed.MD) first: "The API as built" (Phase 3) and all of Phase 4.
+Read [completed.MD](completed.MD) first: "The API as built" (Phase 3), Phase 4 and Phase 5.
 
-### 11.1 Finish Phase 4 (with the owner)
-1. Push `master` to `origin` (needs the owner's go-ahead) and enable Pages (Settings → Pages → Source:
-   "GitHub Actions"). Watch the "Deploy PWA to GitHub Pages" run; `https://kosinix.github.io/nicplayer/`
-   should then load. If the first run happened before Pages was enabled, re-run it from the Actions tab.
+### 11.1 Real-phone check (with the owner): finishes Phases 4 and 5
+1. Push `master` (needs the owner's go-ahead) and check that Pages is enabled (Settings → Pages → Source:
+   "GitHub Actions"). Watch the "Deploy PWA to GitHub Pages" run; `https://kosinix.github.io/nicplayer/` should load.
 2. Desktop: **Add firewall rule** on the Phone sync screen (one UAC prompt), then **Check again**.
-3. On the phone (Android Chrome 142+, same Wi-Fi): open the PWA, install it (⋮ → Add to home screen / Install),
-   then on the desktop **Show pairing QR code** and scan it. Tap **Pair** and allow local network access.
-4. Download a song, play it, check the lock screen (title, artist, art, controls), then turn Wi-Fi off and
-   play again. Write down: the permission name the Sync screen shows, whether the lock-screen art appears,
-   what Chrome's prompt and the denied state look like. Fix what is wrong, then mark Phase 4 ✅ in §9.
+3. Phone (Android Chrome 142+, same Wi-Fi): open the PWA, install it, then scan the desktop's pairing QR code,
+   tap **Pair** and allow local network access. The first sync starts by itself.
+4. Phase 4 items: play a song, check the lock screen (title, artist, art, controls), Wi-Fi off, play again.
+   Write down the permission name the Sync screen shows and what Chrome's prompt and denied state look like.
+5. Phase 5 acceptance: download a new song on the desktop, tap **Sync now** on the phone, then play it with Wi-Fi off.
+6. Phase 5 items only a phone can show: close and reopen the app after adding a song on the desktop. Does the
+   "N new songs · Sync now" banner appear **without a tap** (quiet check, runs only when the permission is
+   granted)? Turn Wi-Fi off in the middle of a download, back on, Sync now: it should continue, not restart.
+   Make a playlist on the phone and check it on the desktop.
+7. Fix what is wrong, then mark Phases 4 and 5 ✅ in §9.
 
-### 11.2 Phase 5: sync engine (§7.3)
-*Done when:* adding a song on the desktop and tapping Sync now on the phone makes it playable offline.
+### 11.2 Phase 6: Radio v1 (§8)
+*Done when (to propose):* the desktop fills `neighbors` from YouTube Mix + same artist, the manifest carries them,
+and "Start radio" on the phone plays an endless, offline radio queue with the reasons shown.
 
-**What already exists (Phase 4):**
-- `pwa/js/sync-service.js` — `checkComputer()` (manifest + clock offset + merge) and `downloadTracks(ids)`
-  (one by one, whole file, wake lock, stops on lost connection). Phase 5 turns this into one "Sync now".
-- `pwa/js/library-records.js` — `mergeManifestTracks`, `needsDownload` (new or sha256 changed, never deleted ones).
-- `pwa/js/track-files.js` — safe writes (temp name, hash check, `move()`), `deleteTrackFiles`, `deleteTemporaryFiles`.
-- IndexedDB `pendingEvents` already fills with play/skip/complete/like (corrected time); `settings.clockOffsetMs`
-  is stored; `correctedNowIso()` in `clock-offset.js`.
-- The Playlists tab is a placeholder; the Library has Songs only (no Artists/Playlists tabs yet).
+**What already exists:**
+- Tables `neighbors` and `mix_cache` (no repository functions yet); the manifest sends `neighbors: {}`
+  (`desktop/src/main/lan/manifest.js`).
+- `play_events` fill from the phone (play/skip/complete/like, Phase 5); the radio can lower skipped songs.
+- The phone's song sheet (`pwa/js/track-actions.js`) and playlist storage (origin `'radio'` is accepted by
+  `POST /playlists` for "Save as playlist").
 
 **To decide or build (propose before doing):**
-1. **Resumable downloads:** Range requests (`Range: bytes=<written>-`) appending to the `.partial` file instead
-   of the whole file in memory; `deleteTemporaryFiles()` currently throws partials away at the start of a run.
-   Hashing then needs the whole file read back (fine for MP3 sizes) or an incremental hash (no Web Crypto streaming).
-2. **One "Sync now":** order per §7.3: push `pendingEvents` (`POST /events`, max 1000 per batch, then delete
-   them) and local playlist edits (`POST /playlists`), then manifest, then downloads, then deletions.
-3. **Deletions:** the "Remove songs deleted on the computer" setting (default on?) and what happens to a deleted
-   song that is playing (`player.removeTrack`).
-4. **Playlists on the phone:** store manifest playlists in IndexedDB (new store → database version 2 with an
-   upgrade step), show them in the Playlists tab, allow phone-made playlists (UUID, `origin: 'phone'`,
-   `updatedAt` via `correctedNowIso`).
-5. **Banner "N new tracks · Sync now"** should come from a manifest check on app open (only possible after a tap
-   on Android? test whether a no-gesture fetch works once the permission is granted).
-6. Songs the manifest no longer lists at all are kept as is for now (`mergeManifestTracks`); decide.
+1. Where the Mix fetch runs (after each download? a background queue with a limit, given YouTube's bot check?)
+   and how often `mix_cache` is refreshed.
+2. `desktop/src/main/radio/score.js` (one function per signal, weights in one object), top 20 per track.
+3. `/shared/radio-queue.js` inside the deployed `pwa/`: copy it in the workflow, or keep a copy in `pwa/` with a
+   test that keeps them identical (as done for `playlist-order.js` in Phase 5). Store `neighbors` on the phone
+   (new IndexedDB store → database version 3).
+4. Phone screens: "Start radio" in the song sheet, the Radio queue screen with reasons and ✕, Save as playlist,
+   Refresh mix; "Your radios" row on the Playlists tab.
 
-**Known issues carried over:** YouTube's bot check can fail several parallel downloads (Retry works).
-Phase 6 will need `/shared/radio-queue.js` inside the deployed `pwa/`: copy it in the workflow, or keep a copy.
+**Known issues carried over:** YouTube's bot check with parallel downloads (Retry works). Unliking is not sent to
+the computer and desktop likes do not reach the phone (manifest has no likes); decide if radio needs them.

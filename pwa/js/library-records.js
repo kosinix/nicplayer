@@ -4,7 +4,13 @@
 //
 // A record:
 //   { id, title, artist, durationSec, sha256, size, hasArt, updatedAt, deletedAt,   <- from the manifest
-//     savedSha256, savedArt, savedAt, liked }                                         <- this phone's own
+//     savedSha256, savedArt, savedAt, liked, keepOffPhone, partialSha256 }          <- this phone's own
+//
+// keepOffPhone:  true after "Remove from this phone" (or "Don't download"): Sync now
+//                leaves the song on the computer only, until "Download to phone".
+// partialSha256: the sha256 a half-downloaded tracks/<id>.mp3.partial belongs to
+//                (null when there is none). A resumed download only continues the
+//                partial file when the song has not changed on the computer since.
 
 const MANIFEST_FIELDS = ['id', 'title', 'artist', 'durationSec', 'sha256', 'size', 'hasArt', 'updatedAt', 'deletedAt'];
 
@@ -15,6 +21,8 @@ export function newTrackRecord(manifestTrack) {
     savedArt: false,
     savedAt: null,
     liked: false,
+    keepOffPhone: false,
+    partialSha256: null,
   };
   for (const field of MANIFEST_FIELDS) {
     record[field] = manifestTrack[field];
@@ -23,14 +31,31 @@ export function newTrackRecord(manifestTrack) {
 }
 
 /**
+ * Fills in fields added after a record was first stored (records written by
+ * Phase 4 have no keepOffPhone / partialSha256).
+ */
+export function withDefaultPhoneFields(record) {
+  const completedRecord = { ...record };
+  if (completedRecord.keepOffPhone === undefined) {
+    completedRecord.keepOffPhone = false;
+  }
+  if (completedRecord.partialSha256 === undefined) {
+    completedRecord.partialSha256 = null;
+  }
+  return completedRecord;
+}
+
+/**
  * Combines the manifest's tracks with the records already on the phone.
  * The manifest's fields win; the phone's own fields (saved file, liked) are kept.
- * Records the manifest no longer mentions are kept unchanged (Phase 5 decides
- * what to do with them).
+ *
+ * The computer lists deleted songs too (with deletedAt), so a song that is missing
+ * from the manifest altogether should not happen. If it does, it is treated as
+ * deleted on the computer at `missingDeletedAt` (the manifest's serverTime).
  *
  * @returns {object[]} every record, to be written back to IndexedDB
  */
-export function mergeManifestTracks(localRecords, manifestTracks) {
+export function mergeManifestTracks(localRecords, manifestTracks, missingDeletedAt) {
   const localRecordById = new Map();
   for (const record of localRecords) {
     localRecordById.set(record.id, record);
@@ -47,7 +72,7 @@ export function mergeManifestTracks(localRecords, manifestTracks) {
       continue;
     }
 
-    const mergedRecord = { ...localRecord };
+    const mergedRecord = withDefaultPhoneFields(localRecord);
     for (const field of MANIFEST_FIELDS) {
       mergedRecord[field] = manifestTrack[field];
     }
@@ -56,9 +81,14 @@ export function mergeManifestTracks(localRecords, manifestTracks) {
 
   for (const record of localRecords) {
     const isMissingFromManifest = !idsInManifest.has(record.id);
-    if (isMissingFromManifest) {
-      mergedRecords.push(record);
+    if (!isMissingFromManifest) {
+      continue;
     }
+    const keptRecord = withDefaultPhoneFields(record);
+    if (keptRecord.deletedAt === null) {
+      keptRecord.deletedAt = missingDeletedAt;
+    }
+    mergedRecords.push(keptRecord);
   }
 
   return mergedRecords;
@@ -69,16 +99,30 @@ export function isSavedOnPhone(record) {
   return record.savedSha256 !== null;
 }
 
+/** True when the computer deleted the song. */
+export function isDeletedOnComputer(record) {
+  return record.deletedAt !== null;
+}
+
 /**
  * True when the computer has a version of the song this phone does not:
  * new on the computer, or changed there (e.g. title edited, which rewrites the MP3).
  * Songs deleted on the computer are never downloaded.
+ * (This ignores keepOffPhone; see shouldSyncDownload.)
  */
 export function needsDownload(record) {
-  if (record.deletedAt !== null) {
+  if (isDeletedOnComputer(record)) {
     return false;
   }
   return record.savedSha256 !== record.sha256;
+}
+
+/** True when Sync now should download the song. */
+export function shouldSyncDownload(record) {
+  if (record.keepOffPhone === true) {
+    return false;
+  }
+  return needsDownload(record);
 }
 
 function compareByTitle(first, second) {
@@ -89,14 +133,62 @@ function compareByTitle(first, second) {
   return first.id.localeCompare(second.id);
 }
 
-/** Songs that can be played on the phone, sorted by title. */
-export function listSavedTracks(records) {
-  return records.filter(isSavedOnPhone).sort(compareByTitle);
+/**
+ * Songs that can be played on the phone, sorted by title.
+ * hideDeleted: leave out songs deleted on the computer (used when the
+ * "Remove songs deleted on the computer" setting is on: their files go at the
+ * next sync, so they already disappear from the lists now).
+ */
+export function listSavedTracks(records, { hideDeleted = false } = {}) {
+  const visibleRecords = records.filter((record) => {
+    if (!isSavedOnPhone(record)) {
+      return false;
+    }
+    if (hideDeleted && isDeletedOnComputer(record)) {
+      return false;
+    }
+    return true;
+  });
+  return visibleRecords.sort(compareByTitle);
 }
 
-/** Songs to download, sorted by title. */
+/** Songs Sync now will download, sorted by title. */
 export function listTracksToDownload(records) {
-  return records.filter(needsDownload).sort(compareByTitle);
+  return records.filter(shouldSyncDownload).sort(compareByTitle);
+}
+
+/**
+ * Songs saved on the phone (current version) whose album art is missing,
+ * e.g. because the connection was lost right after the MP3 arrived.
+ */
+export function listTracksMissingArt(records) {
+  return records.filter((record) => {
+    if (isDeletedOnComputer(record)) {
+      return false;
+    }
+    if (record.hasArt !== true) {
+      return false;
+    }
+    if (record.savedArt === true) {
+      return false;
+    }
+    const hasCurrentVersion = record.savedSha256 !== null && record.savedSha256 === record.sha256;
+    return hasCurrentVersion;
+  });
+}
+
+/** Songs the user chose to keep on the computer only (still on the computer), sorted by title. */
+export function listTracksKeptOffPhone(records) {
+  const keptOffRecords = records.filter((record) => {
+    if (record.keepOffPhone !== true) {
+      return false;
+    }
+    if (isDeletedOnComputer(record)) {
+      return false;
+    }
+    return !isSavedOnPhone(record);
+  });
+  return keptOffRecords.sort(compareByTitle);
 }
 
 /** Case-insensitive search in title and artist. An empty query matches everything. */

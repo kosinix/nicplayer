@@ -14,7 +14,7 @@
 // CACHE_VERSION. tests/pwa/service-worker.test.js checks that the list matches
 // the files in pwa/.
 
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const CACHE_NAME = `nicplayer-shell-v${CACHE_VERSION}`;
 
 const SHELL_FILES = [
@@ -41,15 +41,21 @@ const SHELL_FILES = [
   'js/local-network-permission.js',
   'js/pairing-link.js',
   'js/play-queue.js',
+  'js/playlist-order.js',
+  'js/playlist-records.js',
   'js/player.js',
+  'js/resume-download.js',
   'js/sha256.js',
+  'js/sync-plan.js',
   'js/sync-service.js',
+  'js/track-actions.js',
   'js/track-files.js',
   'js/ui-parts.js',
   'js/views/library-view.js',
   'js/views/mini-player.js',
   'js/views/now-playing-view.js',
   'js/views/pairing-views.js',
+  'js/views/playlist-view.js',
   'js/views/playlists-view.js',
   'js/views/sync-view.js',
 ];

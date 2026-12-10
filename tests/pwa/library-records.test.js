@@ -4,10 +4,13 @@ import assert from 'node:assert/strict';
 import {
   filterTracks,
   listSavedTracks,
+  listTracksKeptOffPhone,
+  listTracksMissingArt,
   listTracksToDownload,
   mergeManifestTracks,
   needsDownload,
   newTrackRecord,
+  shouldSyncDownload,
 } from '../../pwa/js/library-records.js';
 
 function manifestTrack(overrides = {}) {
@@ -44,11 +47,48 @@ test('mergeManifestTracks keeps the phone fields and takes the computer fields',
   assert.equal(merged[0].liked, true);
 });
 
-test('mergeManifestTracks adds new songs and keeps songs the manifest no longer lists', () => {
+test('mergeManifestTracks adds new songs; a song the manifest no longer lists counts as deleted', () => {
   const local = [{ ...newTrackRecord(manifestTrack({ id: 'old' })), savedSha256: 'x' }];
-  const merged = mergeManifestTracks(local, [manifestTrack({ id: 'new' })]);
+  const merged = mergeManifestTracks(local, [manifestTrack({ id: 'new' })], '2026-12-12T00:00:00.000Z');
   const ids = merged.map((record) => record.id).sort();
   assert.deepEqual(ids, ['new', 'old']);
+
+  const oldRecord = merged.find((record) => record.id === 'old');
+  assert.equal(oldRecord.deletedAt, '2026-12-12T00:00:00.000Z');
+  assert.equal(oldRecord.savedSha256, 'x', 'the file is removed by the sync, not by the merge');
+});
+
+test('mergeManifestTracks keeps an earlier deletedAt of a missing song', () => {
+  const local = [newTrackRecord(manifestTrack({ id: 'old', deletedAt: '2026-12-01T00:00:00.000Z' }))];
+  const merged = mergeManifestTracks(local, [], '2026-12-12T00:00:00.000Z');
+  assert.equal(merged[0].deletedAt, '2026-12-01T00:00:00.000Z');
+});
+
+test('mergeManifestTracks gives Phase 4 records the new phone fields', () => {
+  const phase4Record = { ...manifestTrack(), savedSha256: 'hash-1', savedArt: true, savedAt: null, liked: true };
+  const merged = mergeManifestTracks([phase4Record], [manifestTrack()], '2026-12-12T00:00:00.000Z');
+  assert.equal(merged[0].keepOffPhone, false);
+  assert.equal(merged[0].partialSha256, null);
+  assert.equal(merged[0].liked, true);
+});
+
+test('keepOffPhone: Sync now skips the song, and it is listed as on the computer only', () => {
+  const keptOff = { ...newTrackRecord(manifestTrack({ id: 'k' })), keepOffPhone: true };
+  const normal = newTrackRecord(manifestTrack({ id: 'n' }));
+  const keptOffButDeleted = { ...keptOff, id: 'd', deletedAt: '2026-12-11T00:00:00.000Z' };
+
+  assert.equal(needsDownload(keptOff), true);
+  assert.equal(shouldSyncDownload(keptOff), false);
+  assert.equal(shouldSyncDownload(normal), true);
+  assert.deepEqual(listTracksToDownload([keptOff, normal]).map((record) => record.id), ['n']);
+  assert.deepEqual(listTracksKeptOffPhone([keptOff, normal, keptOffButDeleted]).map((record) => record.id), ['k']);
+});
+
+test('listSavedTracks hides songs deleted on the computer only when asked', () => {
+  const saved = { ...newTrackRecord(manifestTrack({ id: 's' })), savedSha256: 'hash-1' };
+  const savedButDeleted = { ...saved, id: 'd', deletedAt: '2026-12-11T00:00:00.000Z' };
+  assert.equal(listSavedTracks([saved, savedButDeleted]).length, 2);
+  assert.deepEqual(listSavedTracks([saved, savedButDeleted], { hideDeleted: true }).map((record) => record.id), ['s']);
 });
 
 test('needsDownload: new, changed, up to date, deleted on the computer', () => {
@@ -81,4 +121,15 @@ test('filterTracks searches title and artist, case-insensitive', () => {
   assert.deepEqual(filterTracks(records, 'psy').map((record) => record.id), ['1']);
   assert.deepEqual(filterTracks(records, 'STYLE').map((record) => record.id), ['1']);
   assert.equal(filterTracks(records, '  ').length, 2);
+});
+
+test('listTracksMissingArt: saved songs (current version) with art on the computer but not here', () => {
+  const missing = { ...newTrackRecord(manifestTrack({ id: 'm' })), savedSha256: 'hash-1', savedArt: false };
+  const hasArt = { ...missing, id: 'a', savedArt: true };
+  const noArtOnComputer = { ...missing, id: 'n', hasArt: false };
+  const oldVersion = { ...missing, id: 'o', savedSha256: 'older-hash' };
+  const deleted = { ...missing, id: 'd', deletedAt: '2026-12-11T00:00:00.000Z' };
+  const notSaved = newTrackRecord(manifestTrack({ id: 'u' }));
+  const records = [missing, hasArt, noArtOnComputer, oldVersion, deleted, notSaved];
+  assert.deepEqual(listTracksMissingArt(records).map((record) => record.id), ['m']);
 });

@@ -9,6 +9,7 @@ import { Player } from './player.js';
 import { addressWithoutPairingQuery, readPairingLink } from './pairing-link.js';
 import { createLibraryView } from './views/library-view.js';
 import { createPlaylistsView } from './views/playlists-view.js';
+import { createPlaylistView } from './views/playlist-view.js';
 import { createSyncView } from './views/sync-view.js';
 import { createPairingView, createPermissionHelpView, createWelcomeView } from './views/pairing-views.js';
 import { createMiniPlayer } from './views/mini-player.js';
@@ -19,6 +20,24 @@ const TABS = [
   { screen: 'playlists', label: 'Playlists', icon: 'playlists' },
   { screen: 'sync', label: 'Sync', icon: 'sync' },
 ];
+
+// Screens that belong to a tab without being one (the tab stays shown and selected).
+const TAB_OF_SCREEN = {
+  playlist: 'playlists',
+};
+
+/** The tab a screen belongs to, or null for screens without the tab bar. */
+function tabForScreen(screenName) {
+  const isTabScreen = TABS.some((tab) => tab.screen === screenName);
+  if (isTabScreen) {
+    return screenName;
+  }
+  const parentTab = TAB_OF_SCREEN[screenName];
+  if (parentTab !== undefined) {
+    return parentTab;
+  }
+  return null;
+}
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) {
@@ -63,8 +82,22 @@ async function start() {
 
   const store = new LibraryStore();
   await store.load();
-  const sync = new SyncService(store);
   const player = new Player(document.getElementById('audio'), store);
+  const sync = new SyncService(store, {
+    // Only a song that is actually PLAYING keeps its file until a later sync; a
+    // paused one is removed (and the player moves on), so it does not linger.
+    currentTrackId: () => {
+      const currentTrack = player.current();
+      if (currentTrack === null) {
+        return null;
+      }
+      if (!player.isPlaying()) {
+        return null;
+      }
+      return currentTrack.id;
+    },
+    removeTrack: (trackId) => player.removeTrack(trackId),
+  });
 
   // Keep the player's copies of songs in step with the store (titles, likes).
   store.addEventListener('change', () => {
@@ -99,10 +132,11 @@ async function start() {
     screen.onShow();
     screenArea.scrollTop = 0;
 
-    const isTabScreen = TABS.some((tab) => tab.screen === screenName);
-    bottomTabs.hidden = !(isTabScreen && store.isPaired());
+    const tabName = tabForScreen(screenName);
+    const showsTabs = tabName !== null && store.isPaired();
+    bottomTabs.hidden = !showsTabs;
     for (const button of bottomTabs.querySelectorAll('button')) {
-      const isSelected = button.dataset.screen === screenName;
+      const isSelected = button.dataset.screen === tabName;
       button.classList.toggle('is-selected', isSelected);
       button.setAttribute('aria-current', isSelected ? 'page' : 'false');
     }
@@ -118,14 +152,26 @@ async function start() {
 
   // --- Screens -----------------------------------------------------------
 
-  const context = { store, sync, player, navigate };
-  const syncView = createSyncView(context);
+  const playlistView = createPlaylistView({ store, player, navigate });
+  function openPlaylist(playlistId) {
+    playlistView.setPlaylist(playlistId);
+    navigate('playlist');
+  }
+
+  // syncView is created just below; startSync is only called later, from a tap.
+  let syncView = null;
+  function startSync() {
+    navigate('sync');
+    syncView.syncNow();
+  }
+
+  const context = { store, sync, player, navigate, openPlaylist, startSync };
+  syncView = createSyncView(context);
   const pairingView = createPairingView({
     ...context,
     afterPaired: () => {
-      // Straight on to the song list: the permission was just granted by the Pair tap.
-      navigate('sync');
-      syncView.checkComputer();
+      // Straight on to the first sync: the permission was just granted by the Pair tap.
+      startSync();
     },
   });
 
@@ -133,6 +179,7 @@ async function start() {
   screens.set('pairing', pairingView);
   screens.set('library', createLibraryView(context));
   screens.set('playlists', createPlaylistsView(context));
+  screens.set('playlist', playlistView);
   screens.set('sync', syncView);
   screens.set('permission-help', createPermissionHelpView({ navigate: navigateBack }));
 
@@ -167,6 +214,8 @@ async function start() {
 
   if (store.isPaired()) {
     navigate('library');
+    // "N new songs · Sync now" without a tap, when Chrome already allows it.
+    sync.checkQuietly();
   } else {
     navigate('welcome');
   }

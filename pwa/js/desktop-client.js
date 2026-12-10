@@ -1,4 +1,5 @@
 // Calls to the desktop's LAN server (docs/completed.MD, "The API as built").
+// The server exposes Content-Range to the page (CORS), which resumed downloads need.
 //
 // Every request:
 //  - goes to http://<host> on the home network, from the PAGE (never from the
@@ -152,27 +153,128 @@ export async function fetchManifest(pairing) {
   return { manifest, requestStartedAtMs, responseReceivedAtMs };
 }
 
-/** GET /tracks/<id>/audio or /art, as an ArrayBuffer. */
-async function fetchTrackFile(pairing, trackId, fileKind) {
-  const path = `/tracks/${encodeURIComponent(trackId)}/${fileKind}`;
+function trackFilePath(trackId, fileKind) {
+  return `/tracks/${encodeURIComponent(trackId)}/${fileKind}`;
+}
+
+/** Turns an error while reading a response body into a DesktopRequestError. */
+function describeBodyReadError(error) {
+  if (error instanceof DesktopRequestError) {
+    return error;
+  }
+  if (error.name === 'TimeoutError') {
+    return new DesktopRequestError('timeout', 'The download from the computer took too long and was stopped.');
+  }
+  return new DesktopRequestError('unreachable', 'The connection to the computer was lost during the download.');
+}
+
+/** GET /tracks/<id>/art, as an ArrayBuffer (art is small, so it is read whole). */
+export async function fetchTrackArt(pairing, trackId) {
   const response = await fetchFromDesktop(
     pairing.host,
-    path,
+    trackFilePath(trackId, 'art'),
     { headers: authorizationHeaders(pairing) },
     FILE_REQUEST_TIMEOUT_MS,
   );
   await throwForErrorStatus(response);
   try {
     return await response.arrayBuffer();
-  } catch {
-    throw new DesktopRequestError('unreachable', 'The connection to the computer was lost during the download.');
+  } catch (error) {
+    throw describeBodyReadError(error);
   }
 }
 
-export function fetchTrackAudio(pairing, trackId) {
-  return fetchTrackFile(pairing, trackId, 'audio');
+/**
+ * GET /tracks/<id>/audio, from byte `startAt` on (a Range request when startAt > 0).
+ * The body is NOT read here: the caller streams it to disk with readChunk().
+ *
+ * @returns {Promise<{
+ *   status: number,               200 (whole file), 206 (a part) or 416 (the range is not in the file)
+ *   contentRange: string | null,
+ *   readChunk: () => Promise<{ done: boolean, value?: Uint8Array }>,  throws DesktopRequestError
+ *   cancel: () => Promise<void>,
+ * }>}
+ */
+export async function openTrackAudio(pairing, trackId, startAt) {
+  const headers = authorizationHeaders(pairing);
+  if (startAt > 0) {
+    headers.Range = `bytes=${startAt}-`;
+  }
+  const response = await fetchFromDesktop(
+    pairing.host,
+    trackFilePath(trackId, 'audio'),
+    { headers },
+    FILE_REQUEST_TIMEOUT_MS,
+  );
+
+  // 416: the partial file is longer than the song on the computer. Not an error
+  // for the caller: it starts again from zero.
+  const isRangeNotSatisfiable = response.status === 416;
+  if (!isRangeNotSatisfiable) {
+    await throwForErrorStatus(response);
+  }
+
+  const emptyBody = {
+    async read() {
+      return { done: true };
+    },
+    async cancel() {},
+  };
+  let reader = emptyBody;
+  if (response.body !== null && !isRangeNotSatisfiable) {
+    reader = response.body.getReader();
+  }
+
+  return {
+    status: response.status,
+    contentRange: response.headers.get('Content-Range'),
+    async readChunk() {
+      try {
+        return await reader.read();
+      } catch (error) {
+        throw describeBodyReadError(error);
+      }
+    },
+    async cancel() {
+      await reader.cancel().catch(() => {});
+    },
+  };
 }
 
-export function fetchTrackArt(pairing, trackId) {
-  return fetchTrackFile(pairing, trackId, 'art');
+/** POSTs a JSON body and returns the JSON answer. */
+async function postJson(pairing, path, body) {
+  const headers = authorizationHeaders(pairing);
+  headers['Content-Type'] = 'application/json';
+  const response = await fetchFromDesktop(
+    pairing.host,
+    path,
+    { method: 'POST', headers, body: JSON.stringify(body) },
+    JSON_REQUEST_TIMEOUT_MS,
+  );
+  await throwForErrorStatus(response);
+  return readJsonBody(response);
+}
+
+/**
+ * POST /events: plays, skips, completes and likes (at most 1000).
+ * @returns {Promise<number>} how many the computer accepted
+ */
+export async function sendEvents(pairing, events) {
+  const answer = await postJson(pairing, '/events', { events });
+  if (typeof answer.acceptedCount !== 'number') {
+    throw new DesktopRequestError('bad-response', 'The computer did not say how many plays it received.');
+  }
+  return answer.acceptedCount;
+}
+
+/**
+ * POST /playlists: playlists made or changed on the phone (at most 500).
+ * @returns {Promise<Array<{ id: string, outcome: string, droppedTrackCount: number }>>}
+ */
+export async function sendPlaylists(pairing, playlists) {
+  const answer = await postJson(pairing, '/playlists', { playlists });
+  if (!Array.isArray(answer.results)) {
+    throw new DesktopRequestError('bad-response', 'The computer did not answer for each playlist.');
+  }
+  return answer.results;
 }

@@ -494,3 +494,138 @@ pwa/
   majors (checked 2026-12-11).
 - The GitHub repository `kosinix/nicplayer` is public and its default branch is `master`; before this phase
   nothing had been pushed yet.
+
+---
+
+## Phase 5: Sync engine (built 2026-12-11; real-phone check pending)
+
+**Goal (brief §7.3):** manifest diff, resumable downloads, deletions, playlists both ways, events.
+*Done when:* adding a song on the desktop and tapping Sync now on the phone makes it playable offline.
+
+**Status:** built and verified end to end **on this computer** with the Phase 4 test setup (real desktop app on
+a throwaway data folder, PWA served over HTTPS with the real `https://kosinix.github.io` origin, Chrome driven
+over the DevTools protocol). The real-phone check is still to do, together with Phase 4's (handoff §11.1).
+
+| Check | Result |
+|---|---|
+| **Acceptance:** song added on the desktop → Sync now → plays offline | ✅ "Sync finished: downloaded 1 song"; then desktop app **and** web server stopped, page reloaded from the service worker, the new song plays (Media Session title set) |
+| Pair → first sync | ✅ the Pair tap goes straight into a full sync (1 song downloaded) |
+| Plays and likes sent | ✅ `play_events` rows on the desktop; the phone's queue empties only after the computer accepted them; with the computer off they stay queued |
+| Playlists, computer → phone | ✅ desktop playlist appears in the Playlists tab (count, "Made on your computer"), songs in order, art, Play/Shuffle |
+| Playlists, phone → computer | ✅ move up (order changed on the desktop), "Add to playlist → New playlist…" (created with `origin = 'phone'`), rename (empty name refused with the desktop's message), delete (soft-deleted on the desktop) |
+| Playlist conflict | ✅ desktop version newer → `kept-computer-version`; the phone shows a note and takes the computer's name |
+| Deletions | ✅ two songs deleted on the desktop while one was **playing**: the other's files removed at once, the playing one kept playing and was hidden from the Library; removed at the next sync once it was no longer playing |
+| **Resume** | ✅ a throttling proxy cut the connection after 3 MB: `tracks/<id>.mp3.partial` kept **3,145,728** bytes; the next sync sent `Range: bytes=3145728-`, got **206** `bytes 3145728-7198330/7198331`, the SHA-256 matched |
+| "Remove from this phone" sticks | ✅ next sync leaves the song alone ("Everything was already up to date"), it is listed under "On your computer only" and its **Download** brings it back |
+| "Don't download" | ✅ a song waiting after an interrupted sync moves to "On your computer only"; its leftover `.partial` is deleted at the next sync |
+| Database upgrade 1 → 2 | ✅ data written by the **Phase 4 code** (served from `git archive cfa8abf`), then the new code loaded: version 2 with the new `playlists` store; the old song, its like and its unsent play are kept |
+
+`npm run test:pwa`: **50 tests, all passing** (18 before, 32 new). `npm test --workspace desktop`: 130, unchanged, all passing.
+The very last change (`LibraryStore.isPlayable()` reads one record instead of building the whole list) was
+covered by the unit tests only, not by another browser run.
+
+**Not verifiable on this computer** (same reason as Phase 4: the test page is "loopback" for Chrome, so Local
+Network Access is never granted, only skipped): the **quiet check when the app opens** (it runs only when the
+permission state is already `granted`, so here it never ran). Check on the phone that the "N new songs · Sync
+now" banner appears on opening the app without a tap.
+
+### Installed
+
+Nothing. No npm packages, nothing global.
+
+### What was built
+
+```
+pwa/js/
+  sync-service.js        rewritten: syncNow() = send events + playlist edits -> manifest -> remove -> download
+                         -> missing art; downloadSongs(ids); checkQuietly() on app open; per-step progress
+  resume-download.js     NEW (pure): where to start (continue the .partial or not), reading 200/206/416 + Content-Range
+  sync-plan.js           NEW (pure): which songs' files to delete (postpones the song playing), batching
+  playlist-records.js    NEW (pure): playlist records, edits, push items, markPushed, merge with the manifest
+  playlist-order.js      NEW: copy of the desktop's playlist-order.js (a test keeps them identical)
+  track-actions.js       NEW: the song options sheet shared by Library and playlist screens, "Add to playlist"
+  library-records.js     + keepOffPhone, partialSha256; songs missing from the manifest count as deleted;
+                         shouldSyncDownload, listTracksKeptOffPhone, listTracksMissingArt, listSavedTracks({hideDeleted})
+  library-store.js       + playlists (create/rename/delete/add/remove/move), removeDeletedSongs setting,
+                         lastSyncAt, keepOffPhone/allowOnPhone; memory updated before IndexedDB (no lost edits mid-sync)
+  database.js            version 2: + "playlists" store; readPendingEvents/deletePendingEvents; versionchange handler
+  desktop-client.js      + openTrackAudio(startAt) (streamed body, Range), sendEvents, sendPlaylists
+  track-files.js         + streamIntoPartialAudio (commits every 2 MB), finishPartialAudio (size + SHA-256 + move),
+                         PhoneStorageFullError; deleteTemporaryFiles keeps resumable partials
+  ui-parts.js            + openActionSheet, createSheetHeader, openTextDialog, openConfirmDialog
+  views/sync-view.js     rewritten: Sync now, step progress with bytes, summary, "Waiting for the next sync"
+                         (Don't download), "On your computer only" (Download), the remove-deleted setting
+  views/playlists-view.js  real list + New playlist
+  views/playlist-view.js NEW: one playlist: Play, Shuffle, move up/down, remove, Rename/Delete
+  views/library-view.js  shared song options; the banner starts a sync
+  app.js                 playlist screen (keeps the Playlists tab selected), quiet check on open, Pair -> sync
+  icons.js               + "back"
+pwa/sw.js, css/app.css   6 new files in the shell list, CACHE_VERSION 2; styles for dialogs, playlist screen, checkbox
+tests/pwa/               + sync-plan, resume-download, playlist-records, copied-files; library-records extended
+```
+
+### Decisions made during Phase 5 (approved by the owner)
+
+- **One "Sync now"**, in this order: send plays/likes (`POST /events`, ≤ 1000 per request, deleted from the phone
+  only after the answer) → send playlist edits (`POST /playlists`, ≤ 500) → manifest → remove deleted songs →
+  download → fetch missing album art. A lost connection, a lost pairing or a full phone stops the sync; everything
+  done so far is kept. A problem with one song or one batch is listed and the sync goes on.
+- **Resumable downloads:** the MP3 is streamed (never whole in memory) into `tracks/<id>.mp3.partial`, committed
+  every 2 MB and on a lost connection. The record's `partialSha256` says which version the partial belongs to;
+  the next sync asks for `Range: bytes=<size>-` and appends only if the answer is a 206 starting there with the
+  manifest's size; otherwise it starts again from zero. The finished file is checked (size, then SHA-256 of the
+  file read back) and renamed.
+- **Deletions:** setting **"Remove songs deleted on the computer", on by default**. A deleted song that is
+  **playing** keeps its file until the next sync (a paused one is removed at once); it is hidden from the lists
+  straight away. A song missing from the manifest altogether is treated as deleted.
+- **"Remove from this phone" sticks** (`keepOffPhone`): Sync never downloads it again; the Sync screen lists it
+  under "On your computer only" with a Download button. Songs waiting for a sync can be skipped the same way
+  ("Don't download").
+- **Playlists on the phone:** IndexedDB store `playlists` (database version 2). Edits mark the playlist
+  `changedOnPhone` with the corrected clock time. After the computer answers, the manifest's versions replace the
+  phone's, except playlists edited again while the request was on its way (they are sent next time). Computer-made
+  playlists are sent without `origin` (the desktop keeps its own). Phone playlist names follow the desktop's rules.
+- **Banner on opening:** a quiet manifest check runs when the app opens, only if the LNA permission is already
+  granted; failures are silent. Tapping the banner starts a sync.
+- **The song is recorded as saved as soon as its MP3 is checked**, before the art is fetched (found while testing,
+  see below). Art that did not arrive is fetched by the next sync.
+
+### Problems found and fixed
+
+1. **A lost connection between the MP3 and its album art threw the finished song away.** The MP3 was checked and
+   renamed, then the art request failed and stopped the sync before the record said "saved", so the next sync
+   downloaded the whole song again. Fixed: the record is saved right after the MP3; missing art is fetched later
+   (`listTracksMissingArt`, test added).
+2. **A paused deleted song would have been postponed forever.** The "song playing now" rule first looked at the
+   song loaded in the player; it now looks only at a song that is actually playing.
+
+### Verified facts (useful later)
+
+- **Chrome's network throttling (DevTools `Network.emulateNetworkConditions`) cannot simulate a cut mid-download**
+  on a LAN: the bytes have already arrived and are only handed to the page slowly, so "offline" still delivers
+  the whole file. A TCP proxy that throttles and then closes the sockets is what produces a real partial download.
+- An OPFS `createWritable()` keeps the written data when it is **closed** after a failed read (`abort()` would
+  throw it away); `createWritable({ keepExistingData: true })` + `seek(size)` appends.
+- Chrome does not load media in a page it considers **hidden** (an occluded test window): `readyState` stays 0
+  and `play()` never resolves. For automated tests start Chrome with `--disable-backgrounding-occluded-windows
+  --disable-renderer-backgrounding --disable-background-media-suspend`.
+- The `Content-Range` header is readable by the page (the desktop exposes it through CORS since Phase 3).
+
+### How it was tested (repeatable)
+
+As in Phase 4 (§ "How it was tested"), plus:
+- Songs were added, changed and soft-deleted by writing to the **throwaway** desktop database with better-sqlite3
+  (the MP3s were copies in a throwaway library folder).
+- A small Node TCP proxy on port 8788 (about 300 KB/s, cuts every connection once after 3 MB) with the phone's
+  stored pairing host pointed at it, for the resume and "Don't download" checks.
+- A second Chrome profile served the Phase 4 code (`git archive cfa8abf pwa`) first, then the new code, for the
+  database upgrade. (In that new profile the service worker would not stay registered with the self-signed
+  certificate; the main test profile was controlled by it normally. The worker is unchanged apart from its list.)
+
+### Known issues (not fixed)
+
+- **A song changed on the computer while it is playing on the phone** is replaced during the sync; Chrome may
+  then fail to keep reading the old file (an OPFS `File` is a snapshot). Rare; the next tap plays the new version.
+- Liked songs are sent to the computer as "like" events only; unliking is not sent, and likes made on the desktop
+  do not come to the phone (the manifest has no likes).
+- **YouTube's bot check** with parallel downloads (carried over), unchanged.

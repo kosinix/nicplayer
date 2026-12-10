@@ -47,25 +47,18 @@ export function showToast(message) {
 }
 
 // ---------------------------------------------------------------------------
-// Song options sheet (⋮ on a song)
+// Bottom sheets (song options, "Add to playlist", playlist options)
 // ---------------------------------------------------------------------------
 
 /**
- * Opens a bottom sheet with a title and a list of actions.
+ * Opens a bottom sheet with a header and a list of actions.
  * @param {object} options
- * @param {object} options.record                the song
+ * @param {string} options.label                 for screen readers
+ * @param {Node} options.header                  the top part
  * @param {Array<{ label: string, icon: string, onSelect: () => void }>} options.actions
  */
-export function openTrackSheet({ record, actions }) {
-  const dialog = createElement('dialog', { className: 'sheet', attributes: { 'aria-label': 'Song options' } });
-
-  const header = createElement('div', { className: 'sheet-header' }, [
-    createArtwork(record, 'artwork-small'),
-    createElement('div', { className: 'sheet-header-text' }, [
-      createElement('div', { className: 'track-title', text: record.title }),
-      createElement('div', { className: 'track-subtitle', text: record.artist || 'Unknown artist' }),
-    ]),
-  ]);
+export function openActionSheet({ label, header, actions }) {
+  const dialog = createElement('dialog', { className: 'sheet', attributes: { 'aria-label': label } });
   dialog.append(header);
 
   for (const action of actions) {
@@ -92,6 +85,124 @@ export function openTrackSheet({ record, actions }) {
 
   document.body.append(dialog);
   dialog.showModal();
+}
+
+/** A sheet header with a title and a smaller line under it. */
+export function createSheetHeader({ title, subtitle, record = undefined }) {
+  const parts = [];
+  if (record !== undefined) {
+    parts.push(createArtwork(record, 'artwork-small'));
+  }
+  parts.push(
+    createElement('div', { className: 'sheet-header-text' }, [
+      createElement('div', { className: 'track-title', text: title }),
+      createElement('div', { className: 'track-subtitle', text: subtitle }),
+    ]),
+  );
+  return createElement('div', { className: 'sheet-header' }, parts);
+}
+
+/**
+ * Opens the song options sheet (⋮ on a song).
+ * @param {object} options
+ * @param {object} options.record                the song
+ * @param {Array<{ label: string, icon: string, onSelect: () => void }>} options.actions
+ */
+export function openTrackSheet({ record, actions }) {
+  const header = createSheetHeader({ title: record.title, subtitle: record.artist || 'Unknown artist', record });
+  openActionSheet({ label: 'Song options', header, actions });
+}
+
+// ---------------------------------------------------------------------------
+// Dialogs
+// ---------------------------------------------------------------------------
+
+/**
+ * Asks for a line of text (a playlist name).
+ * @param {object} options
+ * @param {string} options.title
+ * @param {string} options.fieldLabel
+ * @param {string} [options.initialValue]
+ * @param {string} options.confirmLabel
+ * @param {(text: string) => Promise<{ ok: boolean, error?: string }>} options.onConfirm
+ *        runs on OK; the dialog stays open and shows `error` when it is not ok
+ */
+export function openTextDialog({ title, fieldLabel, initialValue = '', confirmLabel, onConfirm }) {
+  const input = createElement('input', {
+    className: 'text-input',
+    attributes: { type: 'text', id: 'text-dialog-input', maxlength: '100', autocomplete: 'off', enterkeyhint: 'done' },
+  });
+  input.value = initialValue;
+  const errorText = createElement('p', { className: 'dialog-error', attributes: { hidden: '', role: 'alert' } });
+  const confirmButton = createElement('button', {
+    className: 'button button-primary',
+    text: confirmLabel,
+    attributes: { type: 'submit' },
+  });
+  const cancelButton = createButton({ className: 'button', text: 'Cancel', onClick: () => dialog.close() });
+
+  const form = createElement('form', { className: 'dialog-form', attributes: { method: 'dialog' } }, [
+    createElement('h2', { className: 'dialog-title', text: title }),
+    createElement('label', { className: 'field-label', text: fieldLabel, attributes: { for: 'text-dialog-input' } }),
+    input,
+    errorText,
+    createElement('div', { className: 'dialog-buttons' }, [cancelButton, confirmButton]),
+  ]);
+  const dialog = createElement('dialog', { className: 'dialog' }, [form]);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    confirmButton.disabled = true;
+    try {
+      const result = await onConfirm(input.value);
+      if (result.ok) {
+        dialog.close();
+        return;
+      }
+      errorText.textContent = result.error;
+      errorText.hidden = false;
+    } finally {
+      confirmButton.disabled = false;
+    }
+  });
+  dialog.addEventListener('close', () => dialog.remove());
+
+  document.body.append(dialog);
+  dialog.showModal();
+  input.select();
+}
+
+/**
+ * Asks "are you sure?". Resolves to true when the user confirmed.
+ * @param {{ title: string, message: string, confirmLabel: string }} options
+ */
+export function openConfirmDialog({ title, message, confirmLabel }) {
+  return new Promise((resolve) => {
+    let confirmed = false;
+    const dialog = createElement('dialog', { className: 'dialog' });
+    const confirmButton = createButton({
+      className: 'button button-danger',
+      text: confirmLabel,
+      onClick: () => {
+        confirmed = true;
+        dialog.close();
+      },
+    });
+    const cancelButton = createButton({ className: 'button', text: 'Cancel', onClick: () => dialog.close() });
+    dialog.append(
+      createElement('div', { className: 'dialog-form' }, [
+        createElement('h2', { className: 'dialog-title', text: title }),
+        createElement('p', { className: 'muted', text: message }),
+        createElement('div', { className: 'dialog-buttons' }, [cancelButton, confirmButton]),
+      ]),
+    );
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(confirmed);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }
 
 /** A round icon button. */

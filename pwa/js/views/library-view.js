@@ -2,21 +2,22 @@
 // banner, and the songs saved on this phone. Tap a song to play the list from
 // there; ⋮ opens the song options.
 //
-// Phase 4 shows the Songs list only; Artists/Playlists tabs and radio come later.
+// The Songs list only; playlists have their own tab. Artists and radio come later.
 
 import { createButton, createElement } from '../dom.js';
 import { createIcon } from '../icons.js';
 import { formatArtist, formatDuration } from '../format.js';
 import { filterTracks } from '../library-records.js';
-import { createArtwork, createIconButton, openTrackSheet, showToast } from '../ui-parts.js';
+import { createArtwork, createIconButton } from '../ui-parts.js';
+import { openSongOptions } from '../track-actions.js';
 
-export function createLibraryView({ store, player, navigate }) {
+export function createLibraryView({ store, player, navigate, startSync }) {
   const searchInput = createElement('input', {
     className: 'search-input',
     attributes: { type: 'search', placeholder: 'Search songs and artists', 'aria-label': 'Search songs and artists' },
   });
   const banner = createButton(
-    { className: 'banner', onClick: () => navigate('sync') },
+    { className: 'banner', onClick: startSync },
     [createIcon('sync', 18), createElement('span', { className: 'banner-text' })],
   );
   const countElement = createElement('p', { className: 'muted' });
@@ -34,30 +35,8 @@ export function createLibraryView({ store, player, navigate }) {
 
   searchInput.addEventListener('input', render);
 
-  function playNext(record) {
-    player.playNext(record);
-    showToast(`"${record.title}" plays next.`);
-  }
-
   function showOptions(record) {
-    let likeLabel = 'Like';
-    if (record.liked) {
-      likeLabel = 'Unlike';
-    }
-    openTrackSheet({
-      record,
-      actions: [
-        { label: 'Play next', icon: 'next', onSelect: () => playNext(record) },
-        { label: likeLabel, icon: 'heart', onSelect: () => store.toggleLiked(record.id) },
-        { label: 'Remove from this phone', icon: 'trash', onSelect: () => removeFromPhone(record) },
-      ],
-    });
-  }
-
-  async function removeFromPhone(record) {
-    await player.removeTrack(record.id);
-    await store.removeFromPhone(record.id);
-    showToast(`"${record.title}" was removed from this phone. It is still on your computer.`);
+    openSongOptions({ record, store, player });
   }
 
   function createRow(record, visibleTracks, index) {

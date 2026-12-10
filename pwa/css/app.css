@@ -649,3 +649,107 @@ p {
   background: var(--panel-raised);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
 }
+
+/* ---------- Playlists (Phase 5) ---------- */
+
+.screen-top {
+  display: flex;
+  justify-content: space-between;
+  margin: -8px -10px 0;
+}
+
+.playlist-name {
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.button-row {
+  display: flex;
+  gap: 10px;
+  margin: 12px 0 8px;
+}
+
+.button-row .button {
+  flex: 1;
+  gap: 8px;
+}
+
+.section-row .button-small {
+  gap: 6px;
+}
+
+.icon-button-compact {
+  width: 34px;
+}
+
+.icon-button:disabled {
+  opacity: 0.3;
+}
+
+.track-row.is-unavailable .track-title,
+.track-row.is-unavailable .artwork {
+  opacity: 0.45;
+}
+
+/* ---------- Dialogs (playlist name, confirm) ---------- */
+
+.dialog {
+  width: calc(100% - 32px);
+  max-width: 420px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+}
+
+.dialog-title {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.dialog-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.button-danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #1A0505;
+}
+
+/* ---------- Settings ---------- */
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 4px;
+}
+
+.checkbox-row input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
