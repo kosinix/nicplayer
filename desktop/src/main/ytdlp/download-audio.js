@@ -11,7 +11,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { binaries } from '../binaries.js';
-import { killProcessTree, summarizeYtDlpErrors } from '../process-utils.js';
+import { explainYtDlpFailure, killProcessTree, summarizeYtDlpErrors } from '../process-utils.js';
 import { buildCommonYtDlpArguments } from './common-arguments.js';
 import {
   DOWNLOAD_PROGRESS_TEMPLATE,
@@ -146,7 +146,13 @@ export function startAudioDownload({ videoUrl, workDirectory, artOptions, onProg
         return;
       }
       if (exitCode !== 0) {
-        const reason = summarizeYtDlpErrors(stderrTextLines.join('\n'));
+        const stderrText = stderrTextLines.join('\n');
+        const friendlyMessage = explainYtDlpFailure(stderrText);
+        if (friendlyMessage !== null) {
+          reject(new Error(friendlyMessage));
+          return;
+        }
+        const reason = summarizeYtDlpErrors(stderrText);
         reject(new Error(`yt-dlp failed (exit code ${exitCode}):\n${reason}`));
         return;
       }

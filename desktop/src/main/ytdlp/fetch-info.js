@@ -2,7 +2,7 @@
 // Uses `yt-dlp -J --no-playlist <url>` (verified flags, yt-dlp 2026.12.06).
 
 import { binaries } from '../binaries.js';
-import { runProcess, summarizeYtDlpErrors } from '../process-utils.js';
+import { explainYtDlpFailure, runProcess, summarizeYtDlpErrors } from '../process-utils.js';
 import { buildCommonYtDlpArguments } from './common-arguments.js';
 import { suggestTitleAndArtist } from './title-parser.js';
 import { parseYouTubeVideoUrl } from './youtube-url.js';
@@ -33,6 +33,10 @@ export async function fetchVideoInfo(pastedUrl, { splitArtistTitle = true } = {}
   }
 
   if (result.exitCode !== 0) {
+    const friendlyMessage = explainYtDlpFailure(result.stderr);
+    if (friendlyMessage !== null) {
+      return { ok: false, error: friendlyMessage };
+    }
     const reason = summarizeYtDlpErrors(result.stderr);
     return { ok: false, error: `yt-dlp could not read this video:\n${reason}` };
   }
