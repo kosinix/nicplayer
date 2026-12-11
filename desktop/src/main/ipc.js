@@ -5,9 +5,10 @@
 //
 // Keep IPC_CHANNELS in sync with CHANNELS in src/preload/preload.cjs.
 
-import { dialog, ipcMain } from 'electron';
+import { dialog, ipcMain, shell } from 'electron';
 import { fetchVideoInfo } from './ytdlp/fetch-info.js';
-import { getYtDlpVersion, updateYtDlp } from './ytdlp/version.js';
+
+const RELEASES_PAGE_URL = 'https://github.com/kosinix/nicplayer/releases';
 
 export const IPC_CHANNELS = {
   // Download
@@ -38,6 +39,13 @@ export const IPC_CHANNELS = {
   setMaxConcurrentJobs: 'settings:set-max-concurrent-jobs',
   getYtDlpVersion: 'ytdlp:version',
   updateYtDlp: 'ytdlp:update',
+  // App updates (electron-updater)
+  getAppUpdateStatus: 'app-update:status',
+  checkForAppUpdate: 'app-update:check',
+  downloadAppUpdate: 'app-update:download',
+  installAppUpdate: 'app-update:install',
+  setAutoAppUpdate: 'app-update:set-auto',
+  openAppReleasePage: 'app-update:open-release-page',
   // Phone sync (LAN server, pairing, firewall)
   getPhoneSyncStatus: 'phone:status',
   createPairingCode: 'phone:create-pairing-code',
@@ -50,6 +58,9 @@ export const IPC_CHANNELS = {
   jobUpdated: 'jobs:updated',
   trackAdded: 'tracks:added',
   phoneChanged: 'phone:changed',
+  appUpdateStatusChanged: 'app-update:status-changed',
+  ytDlpVersionChanged: 'ytdlp:version-changed',
+  showView: 'app:show-view',
 };
 
 function isNonEmptyString(value) {
@@ -64,6 +75,10 @@ export function registerIpcHandlers({
   settingsService,
   phoneSyncService,
   phoneChangeListeners,
+  ytDlpVersionService,
+  ytDlpVersionListeners,
+  appUpdater,
+  appUpdateListeners,
   getMainWindow,
 }) {
   // -------------------------------------------------------------------------
@@ -210,15 +225,49 @@ export function registerIpcHandlers({
   });
 
   ipcMain.handle(IPC_CHANNELS.getYtDlpVersion, () => {
-    return getYtDlpVersion();
+    return ytDlpVersionService.getVersion();
   });
 
+  // The service refuses while downloads run (Windows cannot replace yt-dlp.exe
+  // while a download is using it) or while another update runs.
   ipcMain.handle(IPC_CHANNELS.updateYtDlp, async () => {
-    // Windows cannot replace yt-dlp.exe while a download is using it.
-    if (downloadQueue.hasRunningJobs()) {
-      return { ok: false, error: 'Wait for the current downloads to finish before updating yt-dlp.' };
+    return ytDlpVersionService.update();
+  });
+
+  // -------------------------------------------------------------------------
+  // App updates (the updater checks its own state)
+  // -------------------------------------------------------------------------
+
+  ipcMain.handle(IPC_CHANNELS.getAppUpdateStatus, () => {
+    return { ok: true, status: appUpdater.getStatus() };
+  });
+
+  ipcMain.handle(IPC_CHANNELS.checkForAppUpdate, async () => {
+    return appUpdater.checkNow();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.downloadAppUpdate, () => {
+    return appUpdater.downloadNow();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.installAppUpdate, () => {
+    return appUpdater.installNow();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.setAutoAppUpdate, (event, autoUpdate) => {
+    return appUpdater.setAutoUpdate(autoUpdate);
+  });
+
+  // The address is built here from the updater's own status, so the renderer
+  // can never make the app open an address of its choosing.
+  ipcMain.handle(IPC_CHANNELS.openAppReleasePage, async () => {
+    const status = appUpdater.getStatus();
+    let pageUrl = RELEASES_PAGE_URL;
+    if (status.newVersion !== null) {
+      pageUrl = `${RELEASES_PAGE_URL}/tag/v${encodeURIComponent(status.newVersion)}`;
     }
-    return updateYtDlp();
+    await shell.openExternal(pageUrl);
+    return { ok: true };
   });
 
   // -------------------------------------------------------------------------
@@ -269,4 +318,15 @@ export function registerIpcHandlers({
   downloadQueue.on('track-added', (track) => sendToWindow(IPC_CHANNELS.trackAdded, track));
   // A phone paired, synced, or sent playlist changes: { type, ... }.
   phoneChangeListeners.push((change) => sendToWindow(IPC_CHANNELS.phoneChanged, change));
+  appUpdateListeners.push((status) => sendToWindow(IPC_CHANNELS.appUpdateStatusChanged, status));
+  // yt-dlp was updated in the background (after an app update): { version }.
+  ytDlpVersionListeners.push((version) => sendToWindow(IPC_CHANNELS.ytDlpVersionChanged, { version }));
+}
+
+/** Asks the window to switch to a screen ('settings', ...). */
+export function showViewInWindow(mainWindow, viewName) {
+  if (mainWindow === null || mainWindow.isDestroyed()) {
+    return;
+  }
+  mainWindow.webContents.send(IPC_CHANNELS.showView, viewName);
 }

@@ -1,5 +1,6 @@
 // The window's top menu: Electron's standard File, Edit, View and Window menus,
-// plus "About" at the end, which opens a small "About nicplayer" box.
+// then "Check for updates" (opens Settings and checks GitHub for a new version),
+// and "About" at the end, which opens a small "About nicplayer" box.
 // No Electron import here, so tests/app-menu.test.js can check the layout;
 // main.js turns the template into a menu with Menu.buildFromTemplate.
 
@@ -7,15 +8,17 @@ export const ABOUT_LINES = ['Nico Amarilla - December 2026', 'Good luck, have fu
 
 /**
  * @param {object} options
- * @param {() => void} options.onAbout  opens the About box
+ * @param {() => void} options.onCheckForUpdates  shows Settings and checks for an app update
+ * @param {() => void} options.onAbout            opens the About box
  */
-export function buildAppMenuTemplate({ onAbout }) {
+export function buildAppMenuTemplate({ onCheckForUpdates, onAbout }) {
   const template = [
     { role: 'fileMenu' },
     { role: 'editMenu' },
     { role: 'viewMenu' },
     { role: 'windowMenu' },
-    // A top-level item with no submenu: clicking "About" opens the box at once.
+    // Top-level items with no submenu: one click does the job.
+    { label: 'Check for updates', click: onCheckForUpdates },
     { label: 'About', click: onAbout },
   ];
   return template;

@@ -52,6 +52,9 @@ export class DownloadQueue extends EventEmitter {
     this.runningJobs = new Map();
     // jobId -> { speed, eta } live values that are not worth writing to the database.
     this.liveProgress = new Map();
+    // True while yt-dlp updates itself at startup (see holdNewJobs): jobs can
+    // still be added, but they wait until releaseHeldJobs is called.
+    this.isHoldingNewJobs = false;
   }
 
   // -------------------------------------------------------------------------
@@ -193,11 +196,28 @@ export class DownloadQueue extends EventEmitter {
     return this.runningJobs.size > 0;
   }
 
+  /**
+   * Stops new jobs from starting (running jobs carry on). Used while yt-dlp.exe
+   * updates itself, because Windows cannot replace an exe that a download is using.
+   */
+  holdNewJobs() {
+    this.isHoldingNewJobs = true;
+  }
+
+  /** Undoes holdNewJobs and starts the jobs that waited. */
+  releaseHeldJobs() {
+    this.isHoldingNewJobs = false;
+    this.startWaitingJobs();
+  }
+
   // -------------------------------------------------------------------------
   // Scheduling
   // -------------------------------------------------------------------------
 
   startWaitingJobs() {
+    if (this.isHoldingNewJobs) {
+      return;
+    }
     const maxConcurrentJobs = this.getMaxConcurrentJobs();
     const waitingJobs = this.jobsRepository.listByStatus('waiting');
 

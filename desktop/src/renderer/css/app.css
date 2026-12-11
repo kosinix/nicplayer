@@ -158,6 +158,12 @@ a:hover,
   flex-grow: 1;
 }
 
+.sidebar-update-badge {
+  margin-bottom: 8px;
+  white-space: normal;
+  text-align: center;
+}
+
 .sidebar-ytdlp {
   padding: 12px;
   border-radius: var(--radius);
@@ -968,6 +974,19 @@ a:hover,
   font-size: 13px;
   color: var(--text-muted);
   line-height: 1.5;
+}
+
+.settings-app-version {
+  font-weight: 600;
+}
+
+.settings-update-status {
+  flex: 1 1 240px;
+  color: var(--text-secondary);
+}
+
+.settings-update-status.error {
+  color: var(--danger);
 }
 
 .settings-number {

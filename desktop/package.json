@@ -13,10 +13,11 @@
     "fetch-binaries": "node scripts/fetch-binaries.js",
     "fetch-binaries:force": "node scripts/fetch-binaries.js --force",
     "render-icons": "electron scripts/render-icons.js",
-    "dist": "node scripts/check-binaries-before-build.js && electron-builder --win --config electron-builder.json"
+    "dist": "node scripts/check-binaries-before-build.js && electron-builder --win --config electron-builder.json --publish never"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
+    "electron-updater": "6.8.11",
     "nicplayer-shared": "*",
     "qrcode-generator": "2.0.4"
   },

@@ -6,6 +6,7 @@
 // Every screen is created once and kept, so switching screens keeps scroll
 // position, search text and so on.
 
+import { AppUpdateStore } from './app-update-store.js';
 import { LibraryStore } from './library-store.js';
 import { PhoneStatusStore } from './phone-status-store.js';
 import { Player } from './player.js';
@@ -25,6 +26,7 @@ const toast = createToaster(document.getElementById('toast-area'));
 const player = new Player();
 const library = new LibraryStore(api);
 const phoneStatus = new PhoneStatusStore(api);
+const appUpdates = new AppUpdateStore(api);
 // App-wide events, e.g. 'playlists-changed'.
 const events = new EventTarget();
 
@@ -56,11 +58,32 @@ async function checkForYtDlpUpdate() {
   return result;
 }
 
-const context = { api, player, library, phoneStatus, toast, events, navigate, checkForYtDlpUpdate };
+// The sidebar badge: "Restart to update" installs at once; "Version X available"
+// (manual mode) opens Settings, where the Download button is.
+async function onAppUpdateBadge() {
+  const status = appUpdates.status;
+  if (status === null) {
+    return;
+  }
+  if (status.state !== 'ready') {
+    navigate('settings');
+    return;
+  }
+  const result = await api.appUpdate.installNow();
+  if (!result.ok) {
+    toast.error(result.error);
+  }
+}
+
+const context = { api, player, library, phoneStatus, appUpdates, toast, events, navigate, checkForYtDlpUpdate };
 
 const sidebar = createSidebar(document.getElementById('sidebar'), {
   onNavigate: navigate,
   onCheckForUpdate: checkForYtDlpUpdate,
+  onAppUpdateBadge,
+});
+appUpdates.addEventListener('change', () => {
+  sidebar.showAppUpdateStatus(appUpdates.status);
 });
 createPlayerBar(document.getElementById('player-bar'), player, { toast });
 createStatusBar(document.getElementById('status-bar'), { api, library, phoneStatus });
@@ -127,6 +150,17 @@ api.onTrackAdded(() => {
   library.reload();
 });
 
+// After an app update the main process updates yt-dlp again in the background.
+api.onYtDlpVersionChanged(({ version }) => {
+  sidebar.showYtDlpVersion(`yt-dlp ${version}`);
+  toast.info(`yt-dlp was updated to ${version}.`);
+});
+
+// The top menu's "Check for updates" opens Settings.
+api.onShowView((viewName) => {
+  navigate(viewName);
+});
+
 // The phone sent new or changed playlists: the Playlists screen reloads.
 phoneStatus.addEventListener('phone-activity', (event) => {
   if (event.detail.type === 'playlists-changed') {
@@ -137,6 +171,7 @@ phoneStatus.addEventListener('phone-activity', (event) => {
 async function start() {
   navigate('download');
   phoneStatus.reload();
+  appUpdates.reload();
   await library.reload();
 
   const versionResult = await api.getYtDlpVersion();

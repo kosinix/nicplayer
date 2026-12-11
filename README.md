@@ -131,6 +131,10 @@ listing the bundled versions. Download the installer from the draft, check it, t
 links (`releases/latest/download/nicplayer-setup.exe`, here and on the website) only see published releases, and
 switch to the new installer the moment you publish.
 
+The draft also gets `latest.yml` and the installer's `.blockmap`, which the desktop app's auto-updater reads.
+Installed apps find the new version only after you publish: by default they download it in the background and
+show **Restart to update** (Settings → App updates → "Update automatically" turns that off).
+
 ### Project layout
 
 ```

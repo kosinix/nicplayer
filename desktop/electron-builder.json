@@ -30,6 +30,9 @@
       "to": "LICENSE.txt"
     }
   ],
+  "publish": [
+    { "provider": "github", "owner": "kosinix", "repo": "nicplayer", "releaseType": "release" }
+  ],
   "asar": true,
   "npmRebuild": false,
   "win": {

@@ -37,6 +37,13 @@ const CHANNELS = {
   setMaxConcurrentJobs: 'settings:set-max-concurrent-jobs',
   getYtDlpVersion: 'ytdlp:version',
   updateYtDlp: 'ytdlp:update',
+  // App updates (electron-updater)
+  getAppUpdateStatus: 'app-update:status',
+  checkForAppUpdate: 'app-update:check',
+  downloadAppUpdate: 'app-update:download',
+  installAppUpdate: 'app-update:install',
+  setAutoAppUpdate: 'app-update:set-auto',
+  openAppReleasePage: 'app-update:open-release-page',
   // Phone sync (LAN server, pairing, firewall)
   getPhoneSyncStatus: 'phone:status',
   createPairingCode: 'phone:create-pairing-code',
@@ -49,6 +56,9 @@ const CHANNELS = {
   jobUpdated: 'jobs:updated',
   trackAdded: 'tracks:added',
   phoneChanged: 'phone:changed',
+  appUpdateStatusChanged: 'app-update:status-changed',
+  ytDlpVersionChanged: 'ytdlp:version-changed',
+  showView: 'app:show-view',
 };
 
 // Subscribes to a main -> renderer event and returns a function that unsubscribes.
@@ -158,6 +168,39 @@ const desktopApi = {
     return ipcRenderer.invoke(CHANNELS.updateYtDlp);
   },
 
+  // --- App updates ----------------------------------------------------------
+
+  appUpdate: {
+    /**
+     * Resolves to { ok, status: { state, currentVersion, newVersion, percent, error,
+     * lastCheckedAt, autoUpdate } }. state: 'unavailable' | 'idle' | 'checking' |
+     * 'up-to-date' | 'available' | 'downloading' | 'ready' | 'error'.
+     */
+    getStatus() {
+      return ipcRenderer.invoke(CHANNELS.getAppUpdateStatus);
+    },
+    /** Asks GitHub for a newer version. Resolves like getStatus, or { ok: false, error }. */
+    check() {
+      return ipcRenderer.invoke(CHANNELS.checkForAppUpdate);
+    },
+    /** Manual mode: downloads the version a check found. */
+    download() {
+      return ipcRenderer.invoke(CHANNELS.downloadAppUpdate);
+    },
+    /** Quits, installs the downloaded update and starts the app again. */
+    installNow() {
+      return ipcRenderer.invoke(CHANNELS.installAppUpdate);
+    },
+    /** true = check and download by itself; false = only by button. */
+    setAutoUpdate(autoUpdate) {
+      return ipcRenderer.invoke(CHANNELS.setAutoAppUpdate, autoUpdate);
+    },
+    /** Opens the new version's GitHub release page in the browser. */
+    openReleasePage() {
+      return ipcRenderer.invoke(CHANNELS.openAppReleasePage);
+    },
+  },
+
   // --- Phone sync -----------------------------------------------------------
 
   phone: {
@@ -204,6 +247,18 @@ const desktopApi = {
   /** callback({ type: 'device-paired' | 'device-seen' | 'playlists-changed', ... }) */
   onPhoneChanged(callback) {
     return subscribe(CHANNELS.phoneChanged, callback);
+  },
+  /** callback(status): same shape as appUpdate.getStatus().status */
+  onAppUpdateStatus(callback) {
+    return subscribe(CHANNELS.appUpdateStatusChanged, callback);
+  },
+  /** callback({ version }): yt-dlp was updated in the background. */
+  onYtDlpVersionChanged(callback) {
+    return subscribe(CHANNELS.ytDlpVersionChanged, callback);
+  },
+  /** callback(viewName): the main process asks to show a screen (the menu). */
+  onShowView(callback) {
+    return subscribe(CHANNELS.showView, callback);
   },
 };
 

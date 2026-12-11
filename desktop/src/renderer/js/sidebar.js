@@ -1,5 +1,6 @@
-// The left sidebar: app name, screen buttons, and the yt-dlp version box with
-// its "Check for update" link.
+// The left sidebar: app name, screen buttons, the app update badge (only while
+// a new version is available or ready), and the yt-dlp version box with its
+// "Check for update" link.
 
 import { createButton, createElement } from './dom.js';
 import { createIcon } from './icons.js';
@@ -12,7 +13,7 @@ const NAVIGATION_ITEMS = [
   { viewName: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
-export function createSidebar(sidebarElement, { onNavigate, onCheckForUpdate }) {
+export function createSidebar(sidebarElement, { onNavigate, onCheckForUpdate, onAppUpdateBadge }) {
   const brand = createElement('div', { className: 'sidebar-brand' }, [createIcon('music', 28), 'nicplayer']);
 
   const buttonsByViewName = new Map();
@@ -30,10 +31,14 @@ export function createSidebar(sidebarElement, { onNavigate, onCheckForUpdate }) 
   const updateMessage = createElement('div', { className: 'sidebar-ytdlp-message' });
   const ytDlpBox = createElement('div', { className: 'sidebar-ytdlp' }, [versionText, updateLink, updateMessage]);
 
+  const appUpdateBadge = createButton({ className: 'button button-primary sidebar-update-badge', text: '', onClick: onAppUpdateBadge });
+  appUpdateBadge.hidden = true;
+
   sidebarElement.replaceChildren(
     brand,
     ...navigationButtons,
     createElement('div', { className: 'sidebar-spacer' }),
+    appUpdateBadge,
     ytDlpBox,
   );
 
@@ -67,6 +72,22 @@ export function createSidebar(sidebarElement, { onNavigate, onCheckForUpdate }) 
     },
     showUpdateMessage(text) {
       updateMessage.textContent = text;
+    },
+    /** Shows the badge for 'ready' (and 'available' in manual mode); hides it otherwise. */
+    showAppUpdateStatus(status) {
+      if (status.state === 'ready') {
+        appUpdateBadge.textContent = 'Restart to update';
+        appUpdateBadge.title = `Install nicplayer ${status.newVersion}`;
+        appUpdateBadge.hidden = false;
+        return;
+      }
+      if (status.state === 'available') {
+        appUpdateBadge.textContent = `Version ${status.newVersion} available`;
+        appUpdateBadge.title = 'Open Settings to download it';
+        appUpdateBadge.hidden = false;
+        return;
+      }
+      appUpdateBadge.hidden = true;
     },
   };
 }

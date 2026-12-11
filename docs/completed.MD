@@ -927,3 +927,58 @@ tests/pwa/about-page.test.js      NEW (4 tests): runs the real sw.js in node:vm 
   so the README and about-page buttons point to `releases/latest/download/nicplayer-setup.exe` and start the
   download at once. `tests/scripts/download-links.test.js` (3 tests) keeps the links and the workflow in step. The
   footer's "Releases" link still opens the releases list.
+
+## Desktop auto-updater (built 2026-12-11; first real update pending)
+
+### Installed
+- `electron-updater` **6.8.11** (exact pin) in `desktop` `dependencies` (so it is packaged). Its
+  `builder-util-runtime` 9.7.0 is the same one `electron-builder` 26.18.0 uses. `npm install <pkg> --workspace desktop`
+  crashed again (known npm bug, §10 of the handoff); added to `desktop/package.json` by hand, then `npm install`.
+
+### Owner's decisions
+- Default: check and download in the background, then a "Restart to update" badge; quitting also installs.
+  A Settings switch turns this off: then nothing is checked or downloaded until a button is clicked.
+- Package: electron-updater with the GitHub Releases provider (drafts are ignored, so Publish is the go-ahead).
+- yt-dlp downgrade after an app update: fixed automatically.
+
+### What was built
+- `desktop/src/main/updates/update-status.js`: the status as plain data (`unavailable | idle | checking |
+  up-to-date | available | downloading | ready | error`), `nextUpdateStatus()` and `describeUpdateError()` (one
+  sentence per case: no published release, missing `latest.yml`, damaged download, GitHub rate limit, GitHub
+  5xx, offline, anything else).
+- `desktop/src/main/updates/app-updater.js`: wraps `autoUpdater` (passed in, so tests use a fake). Setting
+  `auto_update_app` (default on) sets `autoDownload` and `autoInstallOnAppQuit`. Automatic mode: first check 10 s
+  after start, then every 6 h; skipped while checking, downloading or ready. `installNow()` refuses while downloads
+  run, then `quitAndInstall(true, true)` (silent, starts the app again). Inactive when not packaged (`npm start`).
+- `desktop/src/main/ytdlp/ytdlp-version-service.js`: remembers the newest yt-dlp version seen (setting
+  `ytdlp_last_known_version`). At startup `restoreIfDowngraded()` runs `yt-dlp --update` when the yt-dlp.exe on disk
+  is older; the window gets `ytdlp:version-changed` and shows a toast. The "Check for update" button goes through
+  the same service.
+- `DownloadQueue.holdNewJobs()` / `releaseHeldJobs()`: downloads wait while the startup yt-dlp check runs.
+- IPC `app-update:*` (status, check, download, install, set-auto, open-release-page) and events
+  `app-update:status-changed`, `app:show-view`; preload `window.nicplayer.appUpdate.*`.
+- UI: Settings → "App updates" (version, status line, one button that follows the state: Check for updates /
+  Download X / Restart to update, "What's new" link to the release page, "Update automatically" checkbox).
+  Sidebar badge above the yt-dlp box: "Restart to update" (ready) or "Version X available" (manual mode).
+  Top menu: "Check for updates" before About (opens Settings and checks).
+- `desktop/electron-builder.json`: `publish` → GitHub kosinix/nicplayer (writes `resources/app-update.yml` and
+  `dist/latest.yml`). `npm run dist` adds `--publish never`; the workflow still uploads with `gh`.
+- `.github/workflows/release.yml`: checks that `latest.yml` exists, has the release's version and names
+  `nicplayer-setup-<version>.exe`, and that the `.blockmap` exists; uploads both to the draft release.
+
+### How it was tested
+- `desktop/tests/app-update.test.js` (17 tests), `desktop/tests/ytdlp-version-service.test.js` (8),
+  a queue hold test, menu tests; `tests/scripts/auto-update-files.test.js` (4). All suites pass
+  (desktop 168, PWA 61, scripts 18).
+- Local `npm run dist`: `latest.yml` and the blockmap are produced, `app-update.yml` is in `resources`,
+  electron-updater is inside `app.asar`, the workflow's `latest.yml` checks pass on it.
+- The packaged app (throwaway data folder) checked GitHub for real: it found v0.2.0 and reported
+  `ERR_UPDATER_CHANNEL_FILE_NOT_FOUND` (0.2.0 was released without `latest.yml`), shown as "The newest release has
+  no update file". Expected until the first release with this change.
+
+### Still to do (owner)
+- The UI was not looked at on screen yet: open Settings → App updates in `npm start` (status "Updates work only in
+  the installed app", button disabled).
+- Real update test: release 0.2.1 (install it by hand once, since 0.2.0 has no updater), then release and publish
+  0.2.2 and check: badge appears, Restart installs and reopens 0.2.2 with the library and pairing intact; quitting
+  instead also installs; with "Update automatically" off nothing happens until the buttons are used.

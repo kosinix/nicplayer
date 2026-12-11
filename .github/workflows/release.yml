@@ -6,7 +6,14 @@
 #
 # The release stays a draft: download the installer, check it, then click
 # Publish. The README's download link (releases/latest) only sees published
-# releases.
+# releases, and so does the app's auto-updater (electron-updater): installed apps
+# get the new version only once the release is published.
+#
+# Files for the auto-updater (written by electron-builder, from the "publish"
+# entry in desktop/electron-builder.json):
+#   latest.yml                           version, installer name and SHA-512
+#   nicplayer-setup-<version>.exe.blockmap  lets the next update download only
+#                                        the parts of the installer that changed
 #
 # Runs on Windows because desktop/scripts/fetch-binaries.js unpacks zips with
 # Windows' tar.exe and the installer is built for Windows.
@@ -90,6 +97,26 @@ jobs:
             ls desktop/dist
             exit 1
           fi
+          if [ ! -f desktop/dist/latest.yml ]; then
+            echo "The build did not produce desktop/dist/latest.yml (needed by the app's auto-updater)."
+            ls desktop/dist
+            exit 1
+          fi
+          if ! grep -q "^version: $VERSION\$" desktop/dist/latest.yml; then
+            echo "desktop/dist/latest.yml does not say version $VERSION:"
+            cat desktop/dist/latest.yml
+            exit 1
+          fi
+          if ! grep -q "path: $INSTALLER_NAME\$" desktop/dist/latest.yml; then
+            echo "desktop/dist/latest.yml does not point at $INSTALLER_NAME:"
+            cat desktop/dist/latest.yml
+            exit 1
+          fi
+          if [ ! -f "desktop/dist/$INSTALLER_NAME.blockmap" ]; then
+            echo "The build did not produce desktop/dist/$INSTALLER_NAME.blockmap."
+            ls desktop/dist
+            exit 1
+          fi
           # The same installer under a name without the version, so one link always
           # downloads the newest: releases/latest/download/nicplayer-setup.exe
           # (README and site/index.html use it).
@@ -108,6 +135,8 @@ jobs:
             "desktop/dist/nicplayer-setup-$VERSION.exe" \
             desktop/dist/nicplayer-setup.exe \
             desktop/dist/SHA256SUMS.txt \
+            desktop/dist/latest.yml \
+            "desktop/dist/nicplayer-setup-$VERSION.exe.blockmap" \
             --draft \
             --title "nicplayer $VERSION" \
             --notes "$RELEASE_NOTES" \

@@ -2,6 +2,8 @@
 // queue, registers the media protocol and IPC handlers, and opens the window.
 
 import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
+// electron-updater is CommonJS: its named exports are reached through the default import.
+import electronUpdater from 'electron-updater';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +18,7 @@ import {
   createSettingsRepository,
   createTracksRepository,
 } from './database/repositories.js';
-import { registerIpcHandlers } from './ipc.js';
+import { registerIpcHandlers, showViewInWindow } from './ipc.js';
 import { DownloadQueue } from './jobs/download-queue.js';
 import { createPairingTokenStore } from './lan/device-auth.js';
 import { addFirewallRule, buildAddRuleCommand, checkFirewall } from './lan/firewall.js';
@@ -26,6 +28,11 @@ import { createLibraryService } from './library/library-service.js';
 import { handleMediaProtocol, registerMediaSchemeAsPrivileged } from './media/media-protocol.js';
 import { createPlaylistService } from './playlists/playlist-service.js';
 import { createSettingsService } from './settings/settings-service.js';
+import { createAppUpdater } from './updates/app-updater.js';
+import { getYtDlpVersion, updateYtDlp } from './ytdlp/version.js';
+import { createYtDlpVersionService } from './ytdlp/ytdlp-version-service.js';
+
+const { autoUpdater } = electronUpdater;
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 
@@ -67,6 +74,8 @@ function buildMissingBinariesAdvice() {
 let mainWindow = null;
 // Set once the app has started; stopped when the app quits.
 let lanServer = null;
+// Set once the app has started (the menu's "Check for updates" uses it).
+let appUpdater = null;
 
 function showAboutBox() {
   const aboutBoxOptions = buildAboutBoxOptions(app.getVersion());
@@ -78,8 +87,17 @@ function showAboutBox() {
   dialog.showMessageBox(mainWindow, aboutBoxOptions);
 }
 
+function checkForUpdatesFromMenu() {
+  showViewInWindow(mainWindow, 'settings');
+  if (appUpdater === null) {
+    return;
+  }
+  // The result also arrives in Settings as a status change, so it is not shown here.
+  appUpdater.checkNow();
+}
+
 function setUpAppMenu() {
-  const menuTemplate = buildAppMenuTemplate({ onAbout: showAboutBox });
+  const menuTemplate = buildAppMenuTemplate({ onCheckForUpdates: checkForUpdatesFromMenu, onAbout: showAboutBox });
   const appMenu = Menu.buildFromTemplate(menuTemplate);
   Menu.setApplicationMenu(appMenu);
 }
@@ -197,6 +215,29 @@ async function startApplication() {
     console.error('[lan]', serverStartResult.error);
   }
 
+  // --- yt-dlp version and app updates ----------------------------------------
+  // Filled in by registerIpcHandlers: tell the window about new versions.
+  const ytDlpVersionListeners = [];
+  const appUpdateListeners = [];
+  const ytDlpVersionService = createYtDlpVersionService({
+    settingsRepository,
+    readVersion: getYtDlpVersion,
+    runUpdate: updateYtDlp,
+    hasRunningJobs: () => downloadQueue.hasRunningJobs(),
+  });
+  appUpdater = createAppUpdater({
+    autoUpdater,
+    isPackaged: app.isPackaged,
+    currentVersion: app.getVersion(),
+    settingsRepository,
+    hasRunningJobs: () => downloadQueue.hasRunningJobs(),
+    onStatusChange: (status) => {
+      for (const listener of appUpdateListeners) {
+        listener(status);
+      }
+    },
+  });
+
   registerIpcHandlers({
     downloadQueue,
     tracksRepository,
@@ -205,12 +246,45 @@ async function startApplication() {
     settingsService,
     phoneSyncService,
     phoneChangeListeners,
+    ytDlpVersionService,
+    ytDlpVersionListeners,
+    appUpdater,
+    appUpdateListeners,
     getMainWindow: () => mainWindow,
   });
 
   setUpAppMenu();
   createMainWindow();
+
+  // Downloads wait until yt-dlp is checked: an app update may have put back an
+  // older yt-dlp.exe, and Windows cannot replace it while a download uses it.
+  downloadQueue.holdNewJobs();
   await downloadQueue.start();
+  appUpdater.start();
+  await restoreYtDlpThenStartDownloads({ ytDlpVersionService, ytDlpVersionListeners, downloadQueue });
+}
+
+/**
+ * After an app update, yt-dlp.exe is the one bundled in the installer, which can be
+ * older than the one the user had updated to: update it again (see
+ * ytdlp/ytdlp-version-service.js), then let the waiting downloads start.
+ */
+async function restoreYtDlpThenStartDownloads({ ytDlpVersionService, ytDlpVersionListeners, downloadQueue }) {
+  try {
+    const restoreResult = await ytDlpVersionService.restoreIfDowngraded();
+    if (!restoreResult.ok) {
+      console.error('[ytdlp] Could not check the yt-dlp version at startup:', restoreResult.error);
+      return;
+    }
+    if (restoreResult.restored) {
+      console.log(`[ytdlp] Updated yt-dlp ${restoreResult.previousVersion} -> ${restoreResult.version} after an app update.`);
+      for (const listener of ytDlpVersionListeners) {
+        listener(restoreResult.version);
+      }
+    }
+  } finally {
+    downloadQueue.releaseHeldJobs();
+  }
 }
 
 // Do NOT use a top-level `await app.whenReady()` here. With an ES module entry

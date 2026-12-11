@@ -128,3 +128,17 @@ test('start() puts jobs interrupted by a crash back in the queue', async () => {
   assert.equal(queue.startCountByJobId.get('interrupted'), 1);
   assert.equal(jobsRepository.findById('interrupted').status, 'downloading');
 });
+
+test('holdNewJobs keeps added jobs waiting until releaseHeldJobs', async () => {
+  const { queue, jobsRepository } = createQueue(3);
+  queue.holdNewJobs();
+  const result = queue.enqueue(VIDEO_URLS[0]);
+  await waitForAsyncWork();
+  assert.equal(queue.hasRunningJobs(), false);
+  assert.equal(jobsRepository.findById(result.job.id).status, 'waiting');
+
+  queue.releaseHeldJobs();
+  await waitForAsyncWork();
+  assert.equal(queue.hasRunningJobs(), true);
+  assert.equal(queue.startCountByJobId.get(result.job.id), 1);
+});

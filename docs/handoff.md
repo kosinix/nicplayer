@@ -55,6 +55,7 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
 | QR code | `qrcode-generator` 2.0.4, SVG made in the main process (Phase 3). |
 | Firewall | Rule `nicplayer LAN server`: inbound TCP on the port, Private profile only; added from the app via one UAC prompt (Phase 3). |
 | Device auth | 32-byte keys, only SHA-256 hashes stored; pairing tokens in memory, single-use, 5 minutes (Phase 3). |
+| App updates | electron-updater (GitHub Releases, drafts ignored). Automatic by default, switch in Settings for manual; install refused while downloads run; an older bundled yt-dlp is updated again at startup. |
 | Playlist conflicts | Newer `updatedAt` wins; unknown songs are dropped (Phase 3). |
 | PWA code | Plain ES modules, no bundler/build step; deployed by `.github/workflows/pages.yml` (only `pwa/`) (Phase 4). |
 | PWA storage | OPFS `tracks/<id>.mp3`, `art/<id>.jpg` (temp name → SHA-256 check → `move()`); IndexedDB `nicplayer` with stores `settings`, `tracks`, `pendingEvents`, own small wrapper (Phase 4). |
@@ -399,6 +400,13 @@ page (also on the phone with the app installed) after the push.
 pushing. Pushing the tag runs `.github/workflows/release.yml` (Windows runner): fetch binaries, all tests,
 `npm run dist`, then a **draft** GitHub Release with the installer, `SHA256SUMS.txt` and notes. The owner publishes
 it after checking. Not yet run on GitHub: the first real tag push is the test.
+
+**Desktop auto-updater (built 2026-12-11, completed.MD "Desktop auto-updater"):** electron-updater 6.8.11 with
+GitHub Releases. Default: background check (10 s after start, every 6 h) and download, then "Restart to update"
+in the sidebar (quitting also installs); Settings → App updates → "Update automatically" off makes it all manual.
+After an app update, an older bundled yt-dlp is updated again at startup (downloads wait for it). The release
+workflow now uploads `latest.yml` and the `.blockmap`. Owner still to do: look at the Settings panel, then the real
+update test 0.2.1 → 0.2.2 (0.2.1 must be installed by hand once).
 
 **Next:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
 (§11.3), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).

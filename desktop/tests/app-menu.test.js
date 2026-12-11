@@ -1,18 +1,27 @@
-// The top menu keeps Electron's standard menus and adds "About" after Window.
+// The top menu keeps Electron's standard menus and adds "Check for updates" and
+// "About" after Window.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAboutBoxOptions, buildAppMenuTemplate } from '../src/main/app-menu.js';
 
-test('the menu is File, Edit, View, Window, then About', () => {
-  const template = buildAppMenuTemplate({ onAbout: () => {} });
+test('the menu is File, Edit, View, Window, Check for updates, then About', () => {
+  const template = buildAppMenuTemplate({ onCheckForUpdates: () => {}, onAbout: () => {} });
   const names = template.map((item) => item.role ?? item.label);
-  assert.deepEqual(names, ['fileMenu', 'editMenu', 'viewMenu', 'windowMenu', 'About']);
+  assert.deepEqual(names, ['fileMenu', 'editMenu', 'viewMenu', 'windowMenu', 'Check for updates', 'About']);
+});
+
+test('clicking Check for updates calls onCheckForUpdates', () => {
+  let checkWasStarted = false;
+  const template = buildAppMenuTemplate({ onCheckForUpdates: () => { checkWasStarted = true; }, onAbout: () => {} });
+  const checkItem = template.find((item) => item.label === 'Check for updates');
+  checkItem.click();
+  assert.equal(checkWasStarted, true);
 });
 
 test('clicking About calls onAbout', () => {
   let aboutWasOpened = false;
-  const template = buildAppMenuTemplate({ onAbout: () => { aboutWasOpened = true; } });
+  const template = buildAppMenuTemplate({ onCheckForUpdates: () => {}, onAbout: () => { aboutWasOpened = true; } });
   const aboutItem = template.find((item) => item.label === 'About');
   aboutItem.click();
   assert.equal(aboutWasOpened, true);

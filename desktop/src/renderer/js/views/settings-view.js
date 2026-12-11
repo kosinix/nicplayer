@@ -1,9 +1,11 @@
-// The Settings screen: library folder, downloads at once, and yt-dlp updates.
+// The Settings screen: library folder, downloads at once, yt-dlp updates and
+// app updates.
 
+import { describeAppUpdateStatus } from '../app-update-store.js';
 import { createButton, createElement } from '../dom.js';
 
 export function createSettingsView(context) {
-  const { api, toast } = context;
+  const { api, toast, appUpdates } = context;
 
   // --- Library folder -------------------------------------------------------
 
@@ -60,11 +62,40 @@ export function createSettingsView(context) {
     updateOutput,
   ]);
 
+  // --- App updates -----------------------------------------------------------
+
+  const appVersionText = createElement('span', { className: 'settings-app-version', text: 'nicplayer …' });
+  const appUpdateStatusText = createElement('span', { className: 'settings-update-status', attributes: { role: 'status' } });
+  // One button whose text and action follow the status (see showAppUpdateStatus).
+  const appUpdateButton = createButton({ className: 'button', text: 'Check for updates', onClick: runAppUpdateAction });
+  const releasePageButton = createButton({
+    className: 'link-button',
+    text: 'What\'s new',
+    onClick: () => api.appUpdate.openReleasePage(),
+  });
+  releasePageButton.hidden = true;
+
+  const autoUpdateCheckbox = createElement('input', { attributes: { type: 'checkbox', id: 'auto-update-checkbox' } });
+  const appUpdateMessage = createElement('div', { className: 'message' });
+
+  const appUpdatePanel = createElement('section', { className: 'panel', attributes: { 'aria-label': 'App updates' } }, [
+    createElement('h2', { text: 'App updates' }),
+    createElement('div', { className: 'settings-row' }, [appVersionText, appUpdateStatusText, releasePageButton, appUpdateButton]),
+    createElement('label', { className: 'checkbox-label' }, [autoUpdateCheckbox, 'Update automatically']),
+    createElement('p', {
+      className: 'settings-help',
+      text: 'On: nicplayer checks GitHub every few hours, downloads new versions by itself and installs them ' +
+        'when you restart or quit it. Off: nothing is checked or downloaded until you click the button.',
+    }),
+    appUpdateMessage,
+  ]);
+
   const element = createElement('div', { className: 'view' }, [
     createElement('div', { className: 'view-header' }, [createElement('h1', { text: 'Settings' })]),
     libraryPanel,
     downloadsPanel,
     ytDlpPanel,
+    appUpdatePanel,
   ]);
 
   // -------------------------------------------------------------------------
@@ -140,6 +171,71 @@ export function createSettingsView(context) {
     }
   }
 
+  // --- App updates ------------------------------------------------------------
+
+  function showAppUpdateStatus() {
+    const status = appUpdates.status;
+    if (status === null) {
+      return;
+    }
+    appVersionText.textContent = `nicplayer ${status.currentVersion}`;
+    appUpdateStatusText.textContent = describeAppUpdateStatus(status);
+    appUpdateStatusText.classList.toggle('error', status.state === 'error');
+    autoUpdateCheckbox.checked = status.autoUpdate;
+    releasePageButton.hidden = status.newVersion === null;
+
+    appUpdateButton.className = 'button';
+    appUpdateButton.disabled = false;
+    if (status.state === 'unavailable') {
+      appUpdateButton.textContent = 'Check for updates';
+      appUpdateButton.disabled = true;
+    } else if (status.state === 'checking') {
+      appUpdateButton.textContent = 'Checking…';
+      appUpdateButton.disabled = true;
+    } else if (status.state === 'available') {
+      appUpdateButton.textContent = `Download ${status.newVersion}`;
+      appUpdateButton.className = 'button button-primary';
+    } else if (status.state === 'downloading') {
+      appUpdateButton.textContent = 'Downloading…';
+      appUpdateButton.disabled = true;
+    } else if (status.state === 'ready') {
+      appUpdateButton.textContent = 'Restart to update';
+      appUpdateButton.className = 'button button-primary';
+    } else {
+      appUpdateButton.textContent = 'Check for updates';
+    }
+  }
+
+  async function runAppUpdateAction() {
+    const state = appUpdates.status?.state;
+    showMessage(appUpdateMessage, '', false);
+    let result;
+    if (state === 'available') {
+      result = await api.appUpdate.download();
+    } else if (state === 'ready') {
+      result = await api.appUpdate.installNow();
+    } else {
+      result = await api.appUpdate.check();
+    }
+    if (!result.ok) {
+      showMessage(appUpdateMessage, result.error, true);
+      return;
+    }
+    appUpdates.applyResult(result);
+  }
+
+  async function saveAutoUpdate() {
+    const result = await api.appUpdate.setAutoUpdate(autoUpdateCheckbox.checked);
+    if (!result.ok) {
+      showMessage(appUpdateMessage, result.error, true);
+      return;
+    }
+    appUpdates.applyResult(result);
+    showMessage(appUpdateMessage, 'Saved.', false);
+  }
+
+  appUpdates.addEventListener('change', showAppUpdateStatus);
+  autoUpdateCheckbox.addEventListener('change', saveAutoUpdate);
   concurrencyInput.addEventListener('change', saveConcurrency);
 
   return {
@@ -148,6 +244,7 @@ export function createSettingsView(context) {
     onShow() {
       loadSettings();
       loadYtDlpVersion();
+      showAppUpdateStatus();
     },
   };
 }
