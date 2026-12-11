@@ -13,6 +13,16 @@ Your Android phone syncs the library over home Wi-Fi and plays it anywhere, with
 [**📱 Open the phone app**](https://kosinix.github.io/nicplayer/) &nbsp;·&nbsp;
 [**🌐 Website**](https://kosinix.github.io/nicplayer/about/)
 
+<br><br>
+
+<img src="site/screenshots/desktop-download.webp" alt="The desktop app downloading a song, with recently added songs below" width="100%">
+
+<br><br>
+
+<img src="site/screenshots/phone-now-playing.webp" alt="Now playing on the phone" height="400">&nbsp;
+<img src="site/screenshots/phone-sync.webp" alt="Syncing songs from the computer" height="400">&nbsp;
+<img src="site/screenshots/phone-lock-screen.webp" alt="Lock-screen controls" height="400">
+
 </div>
 
 ---
