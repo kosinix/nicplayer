@@ -69,6 +69,7 @@ test('mergeManifestTracks gives Phase 4 records the new phone fields', () => {
   const merged = mergeManifestTracks([phase4Record], [manifestTrack()], '2026-12-12T00:00:00.000Z');
   assert.equal(merged[0].keepOffPhone, false);
   assert.equal(merged[0].partialSha256, null);
+  assert.equal(merged[0].likedAt, null);
   assert.equal(merged[0].liked, true);
 });
 

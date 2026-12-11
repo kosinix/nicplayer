@@ -4,7 +4,10 @@
 //
 // A record:
 //   { id, title, artist, durationSec, sha256, size, hasArt, updatedAt, deletedAt,   <- from the manifest
-//     savedSha256, savedArt, savedAt, liked, keepOffPhone, partialSha256 }          <- this phone's own
+//     savedSha256, savedArt, savedAt, liked, likedAt, keepOffPhone, partialSha256 } <- this phone's own
+//
+// likedAt:       when the song was liked on this phone (null when not liked, or liked
+//                before this field existed). Orders the Liked Songs playlist.
 //
 // keepOffPhone:  true after "Remove from this phone" (or "Don't download"): Sync now
 //                leaves the song on the computer only, until "Download to phone".
@@ -21,6 +24,7 @@ export function newTrackRecord(manifestTrack) {
     savedArt: false,
     savedAt: null,
     liked: false,
+    likedAt: null,
     keepOffPhone: false,
     partialSha256: null,
   };
@@ -41,6 +45,9 @@ export function withDefaultPhoneFields(record) {
   }
   if (completedRecord.partialSha256 === undefined) {
     completedRecord.partialSha256 = null;
+  }
+  if (completedRecord.likedAt === undefined) {
+    completedRecord.likedAt = null;
   }
   return completedRecord;
 }

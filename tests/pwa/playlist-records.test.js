@@ -2,9 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  buildLikedSongsPlaylist,
   checkPlaylistName,
   describeOrigin,
   editPlaylist,
+  isLikedSongsPlaylistId,
+  LIKED_SONGS_PLAYLIST_ID,
   listVisiblePlaylists,
   markPushed,
   mergeManifestPlaylists,
@@ -124,4 +127,50 @@ test('describeOrigin', () => {
   assert.equal(describeOrigin('desktop'), 'Made on your computer');
   assert.equal(describeOrigin('phone'), 'Made on this phone');
   assert.equal(describeOrigin('radio'), 'Saved from a radio');
+});
+
+// ---------------------------------------------------------------------------
+// Liked Songs (core playlist built from liked records)
+// ---------------------------------------------------------------------------
+
+function likedRecord(overrides = {}) {
+  return { id: 't1', title: 'Song', liked: true, likedAt: null, deletedAt: null, ...overrides };
+}
+
+test('buildLikedSongsPlaylist is null (hidden) when no song is liked', () => {
+  assert.equal(buildLikedSongsPlaylist([]), null);
+  assert.equal(buildLikedSongsPlaylist([likedRecord({ liked: false })]), null);
+});
+
+test('buildLikedSongsPlaylist lists liked songs, newest like first, then undated ones by title', () => {
+  const records = [
+    likedRecord({ id: 'old', likedAt: '2026-12-01T00:00:00.000Z' }),
+    likedRecord({ id: 'not-liked', liked: false }),
+    likedRecord({ id: 'undated-b', title: 'Beta' }),
+    likedRecord({ id: 'new', likedAt: '2026-12-10T00:00:00.000Z' }),
+    likedRecord({ id: 'undated-a', title: 'alpha' }),
+  ];
+  const playlist = buildLikedSongsPlaylist(records);
+  assert.deepEqual(playlist.trackIds, ['new', 'old', 'undated-a', 'undated-b']);
+  assert.equal(playlist.id, LIKED_SONGS_PLAYLIST_ID);
+  assert.equal(playlist.name, 'Liked Songs');
+  assert.equal(playlist.isCore, true);
+  assert.equal(playlist.changedOnPhone, false);
+  assert.equal(describeOrigin(playlist.origin), 'Songs you liked');
+});
+
+test('buildLikedSongsPlaylist leaves out songs deleted on the computer', () => {
+  const records = [likedRecord({ id: 'gone', deletedAt: '2026-12-05T00:00:00.000Z' })];
+  assert.equal(buildLikedSongsPlaylist(records), null);
+});
+
+test('Liked Songs is recognised by id, not by name, and is never sent to the computer', () => {
+  assert.equal(isLikedSongsPlaylistId(LIKED_SONGS_PLAYLIST_ID), true);
+  const ordinaryNamedLikedSongs = newPhonePlaylist({ id: ID_A, name: 'Liked Songs', nowIso: '2026-12-10T00:00:00.000Z' });
+  assert.equal(isLikedSongsPlaylistId(ordinaryNamedLikedSongs.id), false);
+  assert.equal(checkPlaylistName('Liked Songs').ok, true);
+
+  const corePlaylist = buildLikedSongsPlaylist([likedRecord()]);
+  const pushed = playlistsToPush([corePlaylist, ordinaryNamedLikedSongs]);
+  assert.deepEqual(pushed.map((item) => item.id), [ID_A]);
 });

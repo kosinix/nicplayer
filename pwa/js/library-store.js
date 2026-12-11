@@ -25,8 +25,10 @@ import {
   withDefaultPhoneFields,
 } from './library-records.js';
 import {
+  buildLikedSongsPlaylist,
   checkPlaylistName,
   editPlaylist,
+  isLikedSongsPlaylistId,
   listVisiblePlaylists,
   markPushed,
   mergeManifestPlaylists,
@@ -244,7 +246,12 @@ export class LibraryStore extends EventTarget {
       return;
     }
     const isNowLiked = !record.liked;
-    await this.updateRecord({ ...record, liked: isNowLiked });
+    // likedAt orders the Liked Songs playlist (newest first).
+    let likedAt = null;
+    if (isNowLiked) {
+      likedAt = this.nowIso();
+    }
+    await this.updateRecord({ ...record, liked: isNowLiked, likedAt });
     if (isNowLiked) {
       await this.recordEvent(trackId, 'like');
     }
@@ -259,11 +266,31 @@ export class LibraryStore extends EventTarget {
   // Playlists
   // -------------------------------------------------------------------------
 
+  /** The ordinary playlists (made here or on the computer), sorted by name. Not Liked Songs. */
   visiblePlaylists() {
     return listVisiblePlaylists(this.playlists);
   }
 
+  /** The Liked Songs core playlist, or null when no song is liked. */
+  likedSongsPlaylist() {
+    return buildLikedSongsPlaylist(this.records);
+  }
+
+  /** What the Playlists tab lists: Liked Songs (when there are any) first, then the others. */
+  playlistsForPlaylistsTab() {
+    const playlists = [];
+    const likedSongs = this.likedSongsPlaylist();
+    if (likedSongs !== null) {
+      playlists.push(likedSongs);
+    }
+    playlists.push(...this.visiblePlaylists());
+    return playlists;
+  }
+
   getPlaylist(playlistId) {
+    if (isLikedSongsPlaylistId(playlistId)) {
+      return this.likedSongsPlaylist();
+    }
     const playlist = this.playlists.find((candidate) => candidate.id === playlistId);
     if (playlist === undefined) {
       return null;
@@ -314,6 +341,9 @@ export class LibraryStore extends EventTarget {
 
   /** Finds a playlist that can be edited. Returns { ok: true, playlist } or { ok: false, error }. */
   findEditablePlaylist(playlistId) {
+    if (isLikedSongsPlaylistId(playlistId)) {
+      return { ok: false, error: 'Liked Songs cannot be changed. Like or unlike a song instead.' };
+    }
     const playlist = this.getPlaylist(playlistId);
     if (playlist === null) {
       return { ok: false, error: 'That playlist no longer exists.' };

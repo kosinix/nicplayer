@@ -190,5 +190,89 @@ export function describeOrigin(origin) {
   if (origin === 'radio') {
     return 'Saved from a radio';
   }
+  if (origin === 'liked') {
+    return 'Songs you liked';
+  }
   return 'Playlist';
+}
+
+// ---------------------------------------------------------------------------
+// Liked Songs: a core playlist the phone builds from the songs marked liked.
+// It is never stored in IndexedDB nor sent to the computer, so it cannot be
+// renamed or deleted, and it does not reserve its name: the user can still
+// make an ordinary playlist called "Liked Songs".
+// ---------------------------------------------------------------------------
+
+// Not a UUID, so it can never clash with a playlist made here or on the computer.
+export const LIKED_SONGS_PLAYLIST_ID = 'core:liked-songs';
+export const LIKED_SONGS_PLAYLIST_NAME = 'Liked Songs';
+export const LIKED_SONGS_ORIGIN = 'liked';
+
+/** True for the Liked Songs core playlist (by id, never by name). */
+export function isLikedSongsPlaylistId(playlistId) {
+  return playlistId === LIKED_SONGS_PLAYLIST_ID;
+}
+
+/**
+ * Newest like first. Songs liked before likedAt was recorded have no time:
+ * they come after the others, by title.
+ */
+function compareLikedRecords(first, second) {
+  const firstHasTime = typeof first.likedAt === 'string';
+  const secondHasTime = typeof second.likedAt === 'string';
+  if (firstHasTime && secondHasTime) {
+    const timeOrder = second.likedAt.localeCompare(first.likedAt);
+    if (timeOrder !== 0) {
+      return timeOrder;
+    }
+  }
+  if (firstHasTime && !secondHasTime) {
+    return -1;
+  }
+  if (!firstHasTime && secondHasTime) {
+    return 1;
+  }
+  const titleOrder = first.title.localeCompare(second.title, undefined, { sensitivity: 'base' });
+  if (titleOrder !== 0) {
+    return titleOrder;
+  }
+  return first.id.localeCompare(second.id);
+}
+
+/**
+ * The Liked Songs playlist built from the track records, or null when no song
+ * is liked (the playlist is then hidden). Songs deleted on the computer are left out.
+ *
+ * @param {object[]} records  the phone's track records
+ * @returns {object|null}
+ */
+export function buildLikedSongsPlaylist(records) {
+  const likedRecords = [];
+  for (const record of records) {
+    if (record.liked !== true) {
+      continue;
+    }
+    const isDeletedOnComputer = record.deletedAt !== null && record.deletedAt !== undefined;
+    if (isDeletedOnComputer) {
+      continue;
+    }
+    likedRecords.push(record);
+  }
+
+  if (likedRecords.length === 0) {
+    return null;
+  }
+
+  likedRecords.sort(compareLikedRecords);
+  const trackIds = likedRecords.map((record) => record.id);
+  return {
+    id: LIKED_SONGS_PLAYLIST_ID,
+    name: LIKED_SONGS_PLAYLIST_NAME,
+    origin: LIKED_SONGS_ORIGIN,
+    isCore: true,
+    trackIds,
+    updatedAt: null,
+    deletedAt: null,
+    changedOnPhone: false,
+  };
 }

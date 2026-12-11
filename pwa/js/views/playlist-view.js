@@ -1,6 +1,8 @@
 // One playlist: Play, Shuffle, its songs in order (move up/down, remove), and
 // ⋮ for Rename / Delete. Songs that are not on this phone are shown greyed out
 // and skipped when playing. Every edit is sent to the computer at the next sync.
+// Liked Songs (a core playlist) is read-only here: no rename, delete, reorder or
+// remove; unliking a song takes it out.
 
 import { createButton, createElement } from '../dom.js';
 import { createIcon } from '../icons.js';
@@ -30,6 +32,11 @@ export function createPlaylistView({ store, player, navigate }) {
     { className: 'button', onClick: () => playFrom(null, { shuffle: true }) },
     [createIcon('shuffle', 16), createElement('span', { text: 'Shuffle' })],
   );
+  const playlistOptionsButton = createIconButton({
+    icon: 'more',
+    label: 'Playlist options',
+    onClick: showPlaylistOptions,
+  });
   const list = createElement('ol', { className: 'track-list' });
   const emptyMessage = createElement('div', { className: 'empty-state', attributes: { hidden: '' } }, [
     createElement('p', { text: 'This playlist is empty.' }),
@@ -39,7 +46,7 @@ export function createPlaylistView({ store, player, navigate }) {
   const element = createElement('section', { className: 'screen', attributes: { 'aria-label': 'Playlist' } }, [
     createElement('div', { className: 'screen-top' }, [
       createIconButton({ icon: 'back', label: 'Back to playlists', onClick: () => navigate('playlists') }),
-      createIconButton({ icon: 'more', label: 'Playlist options', onClick: showPlaylistOptions }),
+      playlistOptionsButton,
     ]),
     nameElement,
     detailsElement,
@@ -97,6 +104,9 @@ export function createPlaylistView({ store, player, navigate }) {
     if (playlist === null) {
       return;
     }
+    if (playlist.isCore === true) {
+      return;
+    }
     openActionSheet({
       label: 'Playlist options',
       header: createSheetHeader({ title: playlist.name, subtitle: describeOrigin(playlist.origin) }),
@@ -140,6 +150,20 @@ export function createPlaylistView({ store, player, navigate }) {
     if (!result.ok) {
       showToast(result.error);
     }
+  }
+
+  /** "Remove from this playlist" for ordinary playlists; none for Liked Songs (Unlike does it). */
+  function songExtraActions(playlist, index) {
+    if (playlist.isCore === true) {
+      return [];
+    }
+    return [
+      {
+        label: 'Remove from this playlist',
+        icon: 'close',
+        onSelect: () => runEdit(store.removeTrackFromPlaylistAt(playlist.id, index)),
+      },
+    ];
   }
 
   function createRow(playlist, trackId, index) {
@@ -187,6 +211,16 @@ export function createPlaylistView({ store, player, navigate }) {
       ],
     );
 
+    const optionsButton = createIconButton({
+      icon: 'more',
+      label: `Options for ${record.title}`,
+      onClick: () => openSongOptions({ record, store, player, extraActions: songExtraActions(playlist, index) }),
+    });
+
+    if (playlist.isCore === true) {
+      return createElement('li', { className: classNames.join(' ') }, [mainPart, optionsButton]);
+    }
+
     const lastIndex = playlist.trackIds.length - 1;
     const moveUpButton = createIconButton({
       icon: 'arrowUp',
@@ -205,24 +239,6 @@ export function createPlaylistView({ store, player, navigate }) {
     });
     moveDownButton.disabled = index === lastIndex;
 
-    const optionsButton = createIconButton({
-      icon: 'more',
-      label: `Options for ${record.title}`,
-      onClick: () =>
-        openSongOptions({
-          record,
-          store,
-          player,
-          extraActions: [
-            {
-              label: 'Remove from this playlist',
-              icon: 'close',
-              onSelect: () => runEdit(store.removeTrackFromPlaylistAt(playlist.id, index)),
-            },
-          ],
-        }),
-    });
-
     return createElement('li', { className: classNames.join(' ') }, [mainPart, moveUpButton, moveDownButton, optionsButton]);
   }
 
@@ -232,12 +248,14 @@ export function createPlaylistView({ store, player, navigate }) {
     }
     const playlist = currentPlaylist();
     if (playlist === null) {
-      // Deleted (here, or on the computer by a sync): back to the list.
+      // Deleted (here, or on the computer by a sync), or the last liked song
+      // was unliked (Liked Songs is then hidden): back to the list.
       navigate('playlists');
       return;
     }
 
     nameElement.textContent = playlist.name;
+    playlistOptionsButton.hidden = playlist.isCore === true;
     const playableCount = playableTracks(playlist).length;
     let details = `${playlist.trackIds.length} ${playlist.trackIds.length === 1 ? 'song' : 'songs'} · ${describeOrigin(playlist.origin)}`;
     if (playableCount < playlist.trackIds.length) {

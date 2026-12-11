@@ -61,11 +61,16 @@ export function createPlaylistsView({ store, openPlaylist }) {
       details += ' · waiting to sync';
     }
 
+    let iconName = 'playlists';
+    if (playlist.isCore === true) {
+      iconName = 'heartFilled';
+    }
+
     const button = createElement(
       'button',
       { className: 'track-main', attributes: { type: 'button' }, onClick: () => openPlaylist(playlist.id) },
       [
-        createElement('div', { className: 'artwork artwork-small' }, [createIcon('playlists', 22)]),
+        createElement('div', { className: 'artwork artwork-small' }, [createIcon(iconName, 22)]),
         createElement('div', { className: 'track-text' }, [
           createElement('div', { className: 'track-title', text: playlist.name }),
           createElement('div', { className: 'track-subtitle', text: details }),
@@ -76,7 +81,8 @@ export function createPlaylistsView({ store, openPlaylist }) {
   }
 
   function render() {
-    const playlists = store.visiblePlaylists();
+    // Liked Songs first (only when some song is liked), then the ordinary playlists.
+    const playlists = store.playlistsForPlaylistsTab();
     list.replaceChildren(...playlists.map(createRow));
     emptyMessage.hidden = playlists.length > 0;
   }

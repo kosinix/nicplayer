@@ -78,11 +78,14 @@ export function openSongOptions({ record, store, player, extraActions = [] }) {
     });
   }
 
+  // Outline heart to like; filled heart when the song is already liked.
   let likeLabel = 'Like';
+  let likeIcon = 'heart';
   if (record.liked) {
     likeLabel = 'Unlike';
+    likeIcon = 'heartFilled';
   }
-  actions.push({ label: likeLabel, icon: 'heart', onSelect: () => store.toggleLiked(record.id) });
+  actions.push({ label: likeLabel, icon: likeIcon, onSelect: () => store.toggleLiked(record.id) });
   actions.push({ label: 'Add to playlist', icon: 'plus', onSelect: () => openAddToPlaylistSheet({ store, record }) });
   actions.push(...extraActions);
 
