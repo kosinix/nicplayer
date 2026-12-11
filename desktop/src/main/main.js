@@ -1,10 +1,11 @@
 // Electron main process entry point: opens the database, starts the download
 // queue, registers the media protocol and IPC handlers, and opens the window.
 
-import { app, BrowserWindow, dialog, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildAboutBoxOptions, buildAppMenuTemplate } from './app-menu.js';
 import { findMissingBinaries } from './binaries.js';
 import { openDatabase } from './database/open-database.js';
 import {
@@ -66,6 +67,22 @@ function buildMissingBinariesAdvice() {
 let mainWindow = null;
 // Set once the app has started; stopped when the app quits.
 let lanServer = null;
+
+function showAboutBox() {
+  const aboutBoxOptions = buildAboutBoxOptions(app.getVersion());
+  if (mainWindow === null) {
+    dialog.showMessageBox(aboutBoxOptions);
+    return;
+  }
+  // Attached to the window, so it stays on top of it and blocks it while open.
+  dialog.showMessageBox(mainWindow, aboutBoxOptions);
+}
+
+function setUpAppMenu() {
+  const menuTemplate = buildAppMenuTemplate({ onAbout: showAboutBox });
+  const appMenu = Menu.buildFromTemplate(menuTemplate);
+  Menu.setApplicationMenu(appMenu);
+}
 
 function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -191,6 +208,7 @@ async function startApplication() {
     getMainWindow: () => mainWindow,
   });
 
+  setUpAppMenu();
   createMainWindow();
   await downloadQueue.start();
 }
