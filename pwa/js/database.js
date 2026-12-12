@@ -8,8 +8,9 @@
 //                    "storagePersisted" boolean, the answer of navigator.storage.persist()
 //                    "removeDeletedSongs" boolean (default true), "Remove songs deleted on the computer"
 //                    "lastSyncAt"     ISO time of the last Sync now that finished without errors
-//                    "playseshSkipLimit"   number from the computer's settings (manifest phoneSettings)
-//                    "currentPlayseshId"   the Playsesh new picks go into today, or null (see playsesh-records.js)
+//                    "playseshSkipLimit"   no longer used (was the computer's Playsesh skip limit)
+//                    "playseshSkipRemoves" boolean (default true) from the computer's settings (manifest phoneSettings)
+//                    "currentPlayseshId"   the Playsesh new songs go into today, or null (see playsesh-records.js)
 //   tracks         one record per song the computer has told us about (keyPath "id"):
 //                    the manifest fields { id, title, artist, durationSec, sha256, size,
 //                    hasArt, updatedAt, deletedAt } plus this phone's own fields:

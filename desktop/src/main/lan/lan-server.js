@@ -133,7 +133,7 @@ function readJsonBody(request) {
  * @param {object} dependencies.pairingTokens       from createPairingTokenStore()
  * @param {() => (string|null)} dependencies.getAllowedOrigin  the PWA's origin, e.g. https://kosinix.github.io
  * @param {(work: Function) => void} dependencies.runInTransaction
- * @param {() => object} [dependencies.getPhoneSettings]  settings sent in the manifest, e.g. { playseshSkipLimit }
+ * @param {() => object} [dependencies.getPhoneSettings]  settings sent in the manifest, e.g. { playseshSkipRemoves }
  * @param {(event: object) => void} [dependencies.onChange]  called after pairing, sync activity, phone edits
  */
 export function createLanServer({

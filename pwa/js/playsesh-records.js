@@ -1,30 +1,62 @@
-// Playsesh: automatic playlists made from the songs you pick yourself.
+// Playsesh: automatic playlists made from the songs you listen to.
 //
-// The rules (decided with the owner, 2026-12-12):
-// - A song counts as "picked" when you choose it yourself (tap it in the Library
-//   or a playlist, or "Play next"), not when it simply follows the previous song.
-//   It is added once it has played for PICK_COUNTS_AFTER_SECONDS (a mis-tap that
-//   you skip at once is not added).
-// - Each song is in a Playsesh once, in the order you first picked it. A Playsesh
-//   plays back in that order.
-// - All picks of one calendar day (the phone's own clock) go into the same
-//   Playsesh. The first pick on a new day starts a new one.
-// - Playing a Playsesh again makes it the current one: songs you pick while
-//   it is current are added to it, also on a later day, until the day changes.
-// - "Start new" makes the next pick start a new Playsesh on the same day.
-// - While a Playsesh plays, a song skipped `skipLimit` times in a row is taken out of
-//   it (the limit is set on the computer, 0 = never). Listening to the end resets the count.
+// The rules (decided with the owner, 2026-12-12; changed 2026-12-12):
+// - Every song that plays is added once it has played for
+//   SONG_JOINS_AFTER_SECONDS, or when it ends if it is shorter: songs you tap
+//   or "Play next", and songs that simply follow the previous one.
+// - Each song is in a Playsesh once, in the order it was first added. A
+//   Playsesh plays back in that order.
+// - All songs of one calendar day (the phone's own clock) go into the same
+//   Playsesh. The first song on a new day starts a new one.
+// - Playing a Playsesh again makes it the current one: songs heard while it is
+//   current are added to it, also on a later day, until the day changes.
+// - "Start new" makes the next song start a new Playsesh on the same day.
+// - Skipping a song (Next) after it played at least SKIP_REMOVES_AFTER_SECONDS
+//   but before SONG_JOINS_AFTER_SECONDS takes it out of the current Playsesh
+//   (you heard it and did not want it). This is the only way a song leaves on
+//   its own. A skip in the first seconds (flipping through songs) and a skip
+//   later on change nothing. A desktop setting turns this rule off (manifest
+//   phoneSettings.playseshSkipRemoves, readSkipRemoves); it is on by default.
 //
 // No DOM and no database here, so the rules can be tested with node --test
 // (tests/pwa/playsesh-records.test.js). Every function returns new objects.
 //
 // Record shape (IndexedDB store "playseshes", keyPath "id"):
-//   { id, createdAt, lastActiveAt, trackIds: string[], skipCounts: { [trackId]: number } }
+//   { id, createdAt, lastActiveAt, trackIds: string[] }
 //   lastActiveAt: when a song was last added, or the Playsesh was last started.
+//   Records made before 2026-12-12 also have skipCounts, which is no longer used.
 
-export const PICK_COUNTS_AFTER_SECONDS = 30;
-export const DEFAULT_SKIP_LIMIT = 3;
-export const MAX_SKIP_LIMIT = 20;
+export const SONG_JOINS_AFTER_SECONDS = 30;
+export const SKIP_REMOVES_AFTER_SECONDS = 3;
+
+/** Does skipping a song after `secondsPlayed` take it out of the Playsesh? */
+export function isRemovingSkip(secondsPlayed) {
+  if (secondsPlayed < SKIP_REMOVES_AFTER_SECONDS) {
+    return false; // flipping through songs
+  }
+  if (secondsPlayed >= SONG_JOINS_AFTER_SECONDS) {
+    return false; // listened long enough: the song stays
+  }
+  return true;
+}
+
+/**
+ * The skip rule switch from the manifest's phoneSettings: true or false, or
+ * null when it is missing or not valid (an older computer app sends none).
+ */
+export function readSkipRemoves(phoneSettings) {
+  if (typeof phoneSettings !== 'object') {
+    return null;
+  }
+  if (phoneSettings === null) {
+    return null;
+  }
+  const value = phoneSettings.playseshSkipRemoves;
+  if (typeof value !== 'boolean') {
+    return null;
+  }
+  return value;
+}
 
 /** "2026-12-12" for the date as the phone's clock sees it (not UTC). */
 export function localDayKey(date) {
@@ -40,12 +72,11 @@ export function newPlaysesh({ id, nowIso }) {
     createdAt: nowIso,
     lastActiveAt: nowIso,
     trackIds: [],
-    skipCounts: {},
   };
 }
 
 /**
- * The Playsesh new picks go into, or null when the next pick must start a new one.
+ * The Playsesh new songs go into, or null when the next song must start a new one.
  * @param {object[]} playseshes
  * @param {string|null} currentPlayseshId  the one last started or added to (null after "Start new")
  * @param {Date} now
@@ -66,15 +97,14 @@ export function findCurrentPlaysesh(playseshes, currentPlayseshId, now) {
   return playsesh;
 }
 
-/** Adds a picked song at the end (if it is not in already) and resets its skip count. */
-export function addPickedTrack(playsesh, trackId, nowIso) {
+/** Adds a song that played at the end (if it is not in already). */
+export function addPlayedTrack(playsesh, trackId, nowIso) {
   let trackIds = playsesh.trackIds;
   const isAlreadyIn = trackIds.includes(trackId);
   if (!isAlreadyIn) {
     trackIds = [...trackIds, trackId];
   }
-  const skipCounts = withoutKey(playsesh.skipCounts, trackId);
-  return { ...playsesh, trackIds, skipCounts, lastActiveAt: nowIso };
+  return { ...playsesh, trackIds, lastActiveAt: nowIso };
 }
 
 /** Playing the Playsesh again: it becomes the current one today. */
@@ -82,41 +112,9 @@ export function markStarted(playsesh, nowIso) {
   return { ...playsesh, lastActiveAt: nowIso };
 }
 
-/**
- * A song of this Playsesh was skipped while the Playsesh played.
- * Returns { playsesh, removed }: removed is true when the song was taken out.
- */
-export function recordSkip(playsesh, trackId, skipLimit) {
-  const isInPlaysesh = playsesh.trackIds.includes(trackId);
-  if (!isInPlaysesh) {
-    return { playsesh, removed: false };
-  }
-
-  const previousCount = playsesh.skipCounts[trackId] ?? 0;
-  const newCount = previousCount + 1;
-  const removalIsOn = skipLimit > 0;
-  const reachedLimit = newCount >= skipLimit;
-  if (removalIsOn && reachedLimit) {
-    return { playsesh: removeTrack(playsesh, trackId), removed: true };
-  }
-
-  const skipCounts = { ...playsesh.skipCounts, [trackId]: newCount };
-  return { playsesh: { ...playsesh, skipCounts }, removed: false };
-}
-
-/** A song of this Playsesh was listened to the end: its skips no longer count. */
-export function recordCompleted(playsesh, trackId) {
-  const hasSkips = playsesh.skipCounts[trackId] !== undefined;
-  if (!hasSkips) {
-    return playsesh;
-  }
-  return { ...playsesh, skipCounts: withoutKey(playsesh.skipCounts, trackId) };
-}
-
 export function removeTrack(playsesh, trackId) {
   const trackIds = playsesh.trackIds.filter((candidateId) => candidateId !== trackId);
-  const skipCounts = withoutKey(playsesh.skipCounts, trackId);
-  return { ...playsesh, trackIds, skipCounts };
+  return { ...playsesh, trackIds };
 }
 
 /** Most recently active first. */
@@ -130,24 +128,6 @@ export function sortForList(playseshes) {
     }
     return 0;
   });
-}
-
-/** The skip limit from the manifest's phoneSettings, or null when it is missing or not valid. */
-export function readSkipLimit(phoneSettings) {
-  if (typeof phoneSettings !== 'object' || phoneSettings === null) {
-    return null;
-  }
-  const value = phoneSettings.playseshSkipLimit;
-  if (!Number.isInteger(value)) {
-    return null;
-  }
-  if (value < 0) {
-    return null;
-  }
-  if (value > MAX_SKIP_LIMIT) {
-    return null;
-  }
-  return value;
 }
 
 /**
@@ -173,8 +153,8 @@ export function describeDay(createdAtIso, now) {
 }
 
 /**
- * The artists heard most in a Playsesh, most songs first (ties keep pick order), at most `limit`.
- * @param {string[]} artistNames  one entry per song, in pick order ('' for unknown)
+ * The artists heard most in a Playsesh, most songs first (ties keep their order), at most `limit`.
+ * @param {string[]} artistNames  one entry per song, in Playsesh order ('' for unknown)
  */
 export function topArtists(artistNames, limit) {
   const countByArtist = new Map();
@@ -185,14 +165,8 @@ export function topArtists(artistNames, limit) {
     const previousCount = countByArtist.get(artistName) ?? 0;
     countByArtist.set(artistName, previousCount + 1);
   }
-  // Map keeps insertion order, and sort() is stable, so ties stay in pick order.
+  // Map keeps insertion order, and sort() is stable, so ties stay in Playsesh order.
   const artists = [...countByArtist.keys()];
   artists.sort((first, second) => countByArtist.get(second) - countByArtist.get(first));
   return artists.slice(0, limit);
-}
-
-function withoutKey(object, key) {
-  const copy = { ...object };
-  delete copy[key];
-  return copy;
 }

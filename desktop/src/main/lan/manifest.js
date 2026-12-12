@@ -6,7 +6,7 @@
 //   tracks:    [{ id, title, artist, durationSec, sha256, size, updatedAt, deletedAt }],
 //   playlists: [{ id, name, origin, trackIds, updatedAt, deletedAt }],
 //   neighbors: { [trackId]: [{ id, score, reasons }] },
-//   phoneSettings: { playseshSkipLimit }   settings made on the computer for the phone
+//   phoneSettings: { playseshSkipRemoves }   settings made on the computer for the phone
 // }
 //
 // Deleted tracks and playlists are included (deletedAt is set), so the phone

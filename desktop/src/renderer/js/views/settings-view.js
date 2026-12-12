@@ -1,5 +1,5 @@
-// The Settings screen: library folder, downloads at once, yt-dlp updates and
-// app updates.
+// The Settings screen: library folder, downloads at once, Playsesh (phone),
+// yt-dlp updates and app updates.
 
 import { describeAppUpdateStatus } from '../app-update-store.js';
 import { createButton, createElement } from '../dom.js';
@@ -47,28 +47,24 @@ export function createSettingsView(context) {
 
   // --- Playsesh (phone) -------------------------------------------------------
 
-  const skipLimitInput = createElement('input', {
-    className: 'text-input settings-number',
-    attributes: { type: 'number', min: 0, max: 20, step: 1, id: 'playsesh-skip-limit-input' },
+  const skipRemovesCheckbox = createElement('input', {
+    attributes: { type: 'checkbox', id: 'playsesh-skip-removes-checkbox' },
   });
-  const skipLimitMessage = createElement('div', { className: 'message' });
+  const skipRemovesMessage = createElement('div', { className: 'message' });
 
   const playseshPanel = createElement('section', { className: 'panel', attributes: { 'aria-label': 'Playsesh' } }, [
     createElement('h2', { text: 'Playsesh (phone)' }),
-    createElement('div', { className: 'settings-row' }, [
-      createElement('label', {
-        text: 'Skips in a row before a song leaves its Playsesh',
-        attributes: { for: 'playsesh-skip-limit-input' },
-      }),
-      skipLimitInput,
+    createElement('label', { className: 'checkbox-label' }, [
+      skipRemovesCheckbox,
+      'Take out songs skipped 3–30 seconds in',
     ]),
     createElement('p', {
       className: 'settings-help',
-      text: 'While a Playsesh plays on the phone, a song you skip this many times in a row is taken out of it. ' +
-        'Listening to the song to the end starts the count again. 0 = never take songs out. ' +
-        'The phone uses the new number after its next sync.',
+      text: 'On: when you press Next on the phone after a song has played 3 seconds but before 30 seconds, ' +
+        'the song leaves the current Playsesh. Off: songs stay; you can still remove them by hand. ' +
+        'The phone uses the new choice after its next sync.',
     }),
-    skipLimitMessage,
+    skipRemovesMessage,
   ]);
 
   // --- yt-dlp ----------------------------------------------------------------
@@ -136,8 +132,7 @@ export function createSettingsView(context) {
     libraryPath.textContent = settings.libraryDirectory;
     concurrencyInput.value = String(settings.maxConcurrentJobs);
     concurrencyInput.max = String(settings.maxAllowedConcurrentJobs);
-    skipLimitInput.value = String(settings.playseshSkipLimit);
-    skipLimitInput.max = String(settings.maxPlayseshSkipLimit);
+    skipRemovesCheckbox.checked = settings.playseshSkipRemoves;
   }
 
   async function loadSettings() {
@@ -172,14 +167,14 @@ export function createSettingsView(context) {
     showMessage(concurrencyMessage, 'Saved.', false);
   }
 
-  async function saveSkipLimit() {
-    const result = await api.setPlayseshSkipLimit(Number(skipLimitInput.value));
+  async function saveSkipRemoves() {
+    const result = await api.setPlayseshSkipRemoves(skipRemovesCheckbox.checked);
     if (!result.ok) {
-      showMessage(skipLimitMessage, result.error, true);
+      showMessage(skipRemovesMessage, result.error, true);
       return;
     }
     showSettings(result.settings);
-    showMessage(skipLimitMessage, 'Saved. Sync the phone to use it there.', false);
+    showMessage(skipRemovesMessage, 'Saved. Sync the phone to use it there.', false);
   }
 
   async function loadYtDlpVersion() {
@@ -276,7 +271,7 @@ export function createSettingsView(context) {
   appUpdates.addEventListener('change', showAppUpdateStatus);
   autoUpdateCheckbox.addEventListener('change', saveAutoUpdate);
   concurrencyInput.addEventListener('change', saveConcurrency);
-  skipLimitInput.addEventListener('change', saveSkipLimit);
+  skipRemovesCheckbox.addEventListener('change', saveSkipRemoves);
 
   return {
     element,

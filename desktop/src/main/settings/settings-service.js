@@ -8,11 +8,10 @@ import path from 'node:path';
 export const DEFAULT_MAX_CONCURRENT_JOBS = 3;
 export const MAX_ALLOWED_CONCURRENT_JOBS = 10;
 
-// Playsesh (phone): a song skipped this many times in a row while its Playsesh
-// plays is taken out of the Playsesh. 0 means songs are never taken out.
+// Playsesh (phone): when on, a song skipped 3-30 seconds in is taken out of the
+// current Playsesh (pwa/js/playsesh-records.js isRemovingSkip). Default on.
 // The phone receives the value in the manifest, so a change applies after its next sync.
-export const DEFAULT_PLAYSESH_SKIP_LIMIT = 3;
-export const MAX_PLAYSESH_SKIP_LIMIT = 20;
+const PLAYSESH_SKIP_REMOVES_SETTING = 'playsesh_skip_removes';
 
 /**
  * @param {object} dependencies
@@ -34,17 +33,10 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
     return DEFAULT_MAX_CONCURRENT_JOBS;
   }
 
-  function getPlayseshSkipLimit() {
-    const storedValue = Number(settingsRepository.get('playsesh_skip_limit', DEFAULT_PLAYSESH_SKIP_LIMIT));
-    const isWholeNumber = Number.isInteger(storedValue);
-    if (!isWholeNumber) {
-      return DEFAULT_PLAYSESH_SKIP_LIMIT;
-    }
-    const isInRange = storedValue >= 0 && storedValue <= MAX_PLAYSESH_SKIP_LIMIT;
-    if (!isInRange) {
-      return DEFAULT_PLAYSESH_SKIP_LIMIT;
-    }
-    return storedValue;
+  function getPlayseshSkipRemoves() {
+    const storedValue = settingsRepository.get(PLAYSESH_SKIP_REMOVES_SETTING, 'true');
+    const isOff = storedValue === 'false';
+    return !isOff;
   }
 
   function getSettings() {
@@ -54,8 +46,7 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
         libraryDirectory: getLibraryDirectory(),
         maxConcurrentJobs: getMaxConcurrentJobs(),
         maxAllowedConcurrentJobs: MAX_ALLOWED_CONCURRENT_JOBS,
-        playseshSkipLimit: getPlayseshSkipLimit(),
-        maxPlayseshSkipLimit: MAX_PLAYSESH_SKIP_LIMIT,
+        playseshSkipRemoves: getPlayseshSkipRemoves(),
       },
     };
   }
@@ -101,34 +92,31 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
     return getSettings();
   }
 
-  function setPlayseshSkipLimit(value) {
-    const number = Number(value);
-    if (!Number.isInteger(number)) {
-      return { ok: false, error: 'The number of skips must be a whole number.' };
+  function setPlayseshSkipRemoves(enabled) {
+    if (typeof enabled !== 'boolean') {
+      return { ok: false, error: 'The Playsesh skip switch must be on or off.' };
     }
-    if (number < 0) {
-      return { ok: false, error: 'The number of skips cannot be negative. Use 0 to never take songs out.' };
+    let storedValue = 'false';
+    if (enabled) {
+      storedValue = 'true';
     }
-    if (number > MAX_PLAYSESH_SKIP_LIMIT) {
-      return { ok: false, error: `The number of skips can be at most ${MAX_PLAYSESH_SKIP_LIMIT}.` };
-    }
-    settingsRepository.set('playsesh_skip_limit', number);
+    settingsRepository.set(PLAYSESH_SKIP_REMOVES_SETTING, storedValue);
     return getSettings();
   }
 
   /** The settings the phone receives in the manifest (section "phoneSettings"). */
   function getPhoneSettings() {
-    return { playseshSkipLimit: getPlayseshSkipLimit() };
+    return { playseshSkipRemoves: getPlayseshSkipRemoves() };
   }
 
   return {
     getLibraryDirectory,
     getMaxConcurrentJobs,
-    getPlayseshSkipLimit,
+    getPlayseshSkipRemoves,
     getPhoneSettings,
     getSettings,
     setLibraryDirectory,
     setMaxConcurrentJobs,
-    setPlayseshSkipLimit,
+    setPlayseshSkipRemoves,
   };
 }

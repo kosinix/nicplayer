@@ -1,9 +1,9 @@
-// The Playsesh skip limit: a desktop setting the phone receives in the manifest.
+// The Playsesh skip rule switch: a desktop setting the phone receives in the manifest.
 // Uses an in-memory settings repository, so it needs no SQLite.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSettingsService, DEFAULT_PLAYSESH_SKIP_LIMIT } from '../src/main/settings/settings-service.js';
+import { createSettingsService } from '../src/main/settings/settings-service.js';
 import { buildManifest } from '../src/main/lan/manifest.js';
 
 function createMemorySettingsRepository(initialValues = {}) {
@@ -30,39 +30,35 @@ function createService(initialValues) {
   });
 }
 
-test('the skip limit defaults to 3 and is part of the settings', () => {
+test('the skip rule is on by default', () => {
   const service = createService();
-  assert.equal(DEFAULT_PLAYSESH_SKIP_LIMIT, 3);
-  assert.equal(service.getPlayseshSkipLimit(), 3);
-  assert.equal(service.getSettings().settings.playseshSkipLimit, 3);
-  assert.deepEqual(service.getPhoneSettings(), { playseshSkipLimit: 3 });
+  assert.equal(service.getPlayseshSkipRemoves(), true);
+  assert.equal(service.getSettings().settings.playseshSkipRemoves, true);
+  assert.deepEqual(service.getPhoneSettings(), { playseshSkipRemoves: true });
 });
 
-test('the skip limit accepts whole numbers 0-20 (0 = never take songs out)', () => {
+test('the skip rule can be turned off and on again', () => {
   const service = createService();
+  const turnedOff = service.setPlayseshSkipRemoves(false);
+  assert.equal(turnedOff.ok, true);
+  assert.equal(turnedOff.settings.playseshSkipRemoves, false);
+  assert.deepEqual(service.getPhoneSettings(), { playseshSkipRemoves: false });
 
-  assert.equal(service.setPlayseshSkipLimit(5).ok, true);
-  assert.equal(service.getPlayseshSkipLimit(), 5);
-  assert.equal(service.setPlayseshSkipLimit(0).ok, true);
-  assert.equal(service.getPlayseshSkipLimit(), 0);
-
-  const negative = service.setPlayseshSkipLimit(-1);
-  assert.equal(negative.ok, false);
-  assert.match(negative.error, /negative/);
-  const tooHigh = service.setPlayseshSkipLimit(21);
-  assert.equal(tooHigh.ok, false);
-  assert.match(tooHigh.error, /at most 20/);
-  const notWhole = service.setPlayseshSkipLimit(2.5);
-  assert.equal(notWhole.ok, false);
-  assert.match(notWhole.error, /whole number/);
-
-  // Refused values change nothing.
-  assert.equal(service.getPlayseshSkipLimit(), 0);
+  service.setPlayseshSkipRemoves(true);
+  assert.equal(service.getPlayseshSkipRemoves(), true);
 });
 
-test('a damaged stored value falls back to the default', () => {
-  assert.equal(createService({ playsesh_skip_limit: 'abc' }).getPlayseshSkipLimit(), 3);
-  assert.equal(createService({ playsesh_skip_limit: '99' }).getPlayseshSkipLimit(), 3);
+test('the skip rule switch accepts true or false only', () => {
+  const service = createService();
+  const notBoolean = service.setPlayseshSkipRemoves('false');
+  assert.equal(notBoolean.ok, false);
+  assert.match(notBoolean.error, /on or off/);
+  assert.equal(service.getPlayseshSkipRemoves(), true);
+});
+
+test('a stored "false" reads as off; anything else as on', () => {
+  assert.equal(createService({ playsesh_skip_removes: 'false' }).getPlayseshSkipRemoves(), false);
+  assert.equal(createService({ playsesh_skip_removes: 'abc' }).getPlayseshSkipRemoves(), true);
 });
 
 test('the manifest carries the phone settings', () => {
@@ -71,9 +67,9 @@ test('the manifest carries the phone settings', () => {
   const manifest = buildManifest({
     tracksRepository,
     playlistsRepository,
-    getPhoneSettings: () => ({ playseshSkipLimit: 4 }),
+    getPhoneSettings: () => ({ playseshSkipRemoves: false }),
   });
-  assert.deepEqual(manifest.phoneSettings, { playseshSkipLimit: 4 });
+  assert.deepEqual(manifest.phoneSettings, { playseshSkipRemoves: false });
 
   const withoutSettings = buildManifest({ tracksRepository, playlistsRepository });
   assert.deepEqual(withoutSettings.phoneSettings, {});
