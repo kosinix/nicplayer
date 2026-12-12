@@ -43,9 +43,13 @@ const BINARY_SOURCES = [
   },
   {
     label: 'ffmpeg + ffprobe',
-    downloadUrl: 'https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip',
+    // The release with the tag "latest", not GitHub's "latest release": FFmpeg-Builds also
+    // publishes dated autobuild releases, and when one of those is marked latest it has only
+    // versioned file names (ffmpeg-N-...-win64-gpl.zip), so /releases/latest/download/ gave
+    // 404 (seen 2026-12-12, broke the v0.6.0 build).
+    downloadUrl: 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip',
     downloadFileName: 'ffmpeg-master-latest-win64-gpl.zip',
-    checksumUrl: 'https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/checksums.sha256',
+    checksumUrl: 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256',
     checksumFormat: 'sha256sums',
     isZipArchive: true,
     outputs: ['ffmpeg.exe', 'ffprobe.exe'],
