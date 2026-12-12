@@ -530,6 +530,68 @@ a:hover,
   border-radius: var(--radius);
 }
 
+/* Tabs on the New download panel: "YouTube link" | "YouTube search". */
+.panel-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-tab {
+  margin-bottom: -1px;
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.panel-tab:hover {
+  color: var(--text);
+}
+
+.panel-tab[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.panel-tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel-tab-content .message:empty {
+  display: none;
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search-results:empty {
+  display: none;
+}
+
+.search-result {
+  padding: 10px 12px;
+  background: var(--panel-raised);
+}
+
+.search-result-thumbnail {
+  width: 96px;
+  height: 54px;
+  border-radius: var(--radius-small);
+  object-fit: cover;
+  background: #2A2F36;
+  flex-shrink: 0;
+}
+
 .option-row {
   display: flex;
   flex-wrap: wrap;

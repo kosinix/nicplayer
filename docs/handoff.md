@@ -7,6 +7,8 @@ https://claude.ai/artifact/G5K6B6ExjNy9Tzn3NLYbMf
 > **Status (2026-12-11): Phases 1–5 are complete (4 and 5 passed the real-phone check). Phases 6 and 7
 > (Radio) are deferred by the owner. Phase 8 (Polish: the Windows installer) is complete (owner check passed).
 > Every phase is done except Radio; ask the owner what comes next, §11.**
+> **2026-12-12: the Download screen has a "YouTube search" tab next to "YouTube link" (branch `youtube-search`,
+> owner check pending); see completed.MD.**
 > What was built, installed and verified so far is in [completed.MD](completed.MD). Read it too:
 > it lists the existing modules and APIs you will build on, and facts about yt-dlp/Electron that
 > were verified the hard way.

@@ -11,6 +11,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const CHANNELS = {
   // Download
   fetchInfo: 'info:fetch',
+  searchVideos: 'search:youtube',
   enqueueDownload: 'jobs:enqueue',
   cancelJob: 'jobs:cancel',
   retryJob: 'jobs:retry',
@@ -76,6 +77,10 @@ const desktopApi = {
   /** options: { splitArtistTitle } */
   fetchInfo(url, options) {
     return ipcRenderer.invoke(CHANNELS.fetchInfo, url, options);
+  },
+  /** Searches YouTube. Resolves to { ok, results: [{ videoId, url, title, channel, durationSec, isLive }] }. */
+  searchVideos(query) {
+    return ipcRenderer.invoke(CHANNELS.searchVideos, query);
   },
   /** options: { title, artist, splitArtistTitle, embedArt, cropArtToSquare, saveArtAsJpg } */
   enqueueDownload(url, options) {

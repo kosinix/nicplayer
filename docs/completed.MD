@@ -1215,3 +1215,36 @@ Nothing.
   replay it (order kept, repeats); skip one song 3 times → it leaves; change the number on the computer, sync,
   check again; next day a new Playsesh starts; "Start new" works; Keep as playlist syncs to the computer.
 - Upgrade check: an installed phone with database version 2 opens fine after the update (store added on upgrade).
+
+## Download screen: "YouTube link | YouTube search" tabs (built 2026-12-12, branch `youtube-search`)
+
+### Installed
+- Nothing. Search uses the bundled yt-dlp.
+
+### What was built
+- `desktop/src/main/ytdlp/search-videos.js`: `searchVideos(query)` runs
+  `yt-dlp --flat-playlist --dump-single-json "ytsearch10:<query>"` (one search request, no per-video page loads;
+  about 2–3 s). `parseSearchResults(json)` returns `{ videoId, url, title, channel, durationSec, isLive }`
+  and skips entries that are not 11-character video IDs (channels, playlists). Verified with yt-dlp 2026.12.06:
+  flat entries carry `id`, `title`, `channel`, `uploader`, `duration` (null for live streams) and `live_status`
+  (`is_live` / `is_upcoming` / null). Queries are limited to 200 characters.
+- IPC `search:youtube`, preload `searchVideos(query)`.
+- `download-view.js`: the New download panel is now a tab panel (ARIA tabs; Left/Right/Home/End move between
+  tabs; the last tab is remembered in `localStorage` `nicplayer.downloadTab`). "YouTube link" is the old form,
+  unchanged. "YouTube search": keywords + Search (or Enter) → up to 10 rows with thumbnail
+  (`i.ytimg.com/vi/<id>/mqdefault.jpg`), title, channel · duration, and a Download button that enqueues with
+  the current option checkboxes (title/artist come from the video title, as when Download is pressed without
+  fetched info), then shows "Added". Live/upcoming streams show "Live stream" and cannot be downloaded. The
+  option checkboxes sit under both tabs; the detected-video card shows only on the link tab. Ctrl+V anywhere
+  switches to the link tab. New icon `check`; CSS `.panel-tabs`, `.panel-tab`, `.search-results`, `.search-result`.
+
+### How it was tested
+- `desktop/tests/search-videos.test.js` (7 tests): entry mapping, live/upcoming, uploader fallback, non-video
+  entries skipped, empty/missing entries, empty and too-long queries. Desktop suite 183/183.
+- A real search through `searchVideos` returned 10 results; a nonsense query returned an empty list.
+- Not yet looked at in the running app.
+
+### Still to do (owner)
+- `npm start`: switch tabs (mouse and arrow keys), search, download a result → it appears in the queue and in
+  Recently added with the artist/title split; restart → the last tab is still open; Ctrl+V a link on the search
+  tab → switches to the link tab.
