@@ -432,6 +432,10 @@ a:hover,
   color: var(--danger);
 }
 
+.empty-state-message {
+  margin: 0 0 16px;
+}
+
 .empty-state {
   padding: 32px;
   border: 1px dashed var(--border);
@@ -934,6 +938,27 @@ a:hover,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Library: title, count, search and layout controls stay at the top while the
+   songs scroll. The negative margins cancel the .view padding so the band's
+   background covers the full width and the songs scrolling under it. */
+.library-sticky-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin: -32px -40px -16px;
+  padding: 32px 40px 16px;
+  background: var(--background);
+}
+
+/* Keyboard focus moving through the songs (↑/↓) must not end up hidden under
+   the band: scrolling keeps this much room at the top. */
+.view-container:has(.view:not([hidden]) .library-sticky-top) {
+  scroll-padding-top: 170px;
 }
 
 .library-toolbar {

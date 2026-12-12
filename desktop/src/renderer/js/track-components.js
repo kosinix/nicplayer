@@ -193,6 +193,11 @@ export function createTrackRow(context, track, { onPlay, number }) {
   return row;
 }
 
+/** Changes the number in a row's "#" cell (rows are reused when the list is re-sorted or searched). */
+export function setTrackRowNumber(row, number) {
+  row.querySelector('.track-number-text').textContent = String(number);
+}
+
 /**
  * Marks the current song (markPlayingTrack) and, for list rows, whether it is
  * paused: .is-paused switches the hover icon from pause to play. Also updates

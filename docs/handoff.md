@@ -408,7 +408,12 @@ After an app update, an older bundled yt-dlp is updated again at startup (downlo
 workflow now uploads `latest.yml` and the `.blockmap`. Owner still to do: look at the Settings panel, then the real
 update test 0.2.1 → 0.2.2 (0.2.1 must be installed by hand once).
 
-### 11.3 Library page design review (started 2026-12-12)
+### 11.3 Library page design review (2026-12-12, finished)
+**Finished on 2026-12-12 at the owner's request after phase 3.** Built on branch `library-accessibility`: phases
+1–3, the "#" column with click to play, and the animated equalizer (completed.MD has a section for each). **Not built:**
+phase 4 (View menu items, "Date added" naming, the dashed empty-state border), sortable column headers and
+multi-select. They are listed below in case they come back.
+
 A review of the desktop Library page against Apple's Human Interface Guidelines (apple-design skill) produced a
 four-phase plan. **Phase 1 (accessibility) is built** on branch `library-accessibility` (completed.MD, "Library
 design review, phase 1"). Still to do, in order:

@@ -1100,3 +1100,47 @@ Nothing.
 ### Still to do (owner)
 - In `npm start`: right-click a song in the Library (grid and list), in a playlist and in Recently added; use the
   Library list with the keyboard only.
+
+## Library design review, phase 3: search and robustness (built 2026-12-12, branch `library-accessibility`)
+
+The last phase the owner asked for. The design review ends here: phase 4 (View menu, "Date added" naming, the
+dashed empty-state border) and sortable column headers were not built.
+
+### Installed
+Nothing.
+
+### What was built (`library-view.js`, `track-components.js`, `app.css`)
+- **Count while searching:** "12 of 340 songs" (`describeCount()`), in an `aria-live="polite"` element so screen
+  readers hear it.
+- **Search keys:** Esc empties the search (and does nothing when it is already empty); Ctrl+F focuses and selects
+  the search box while the Library is on screen and no dialog is open. Search redraws 80 ms after the last key.
+- **Header stays at the top:** title, count, search, sort and layout controls are in `.library-sticky-top`
+  (`position: sticky`, with the page background). `scroll-padding-top: 170px` on the scroll container while the
+  Library is shown, so rows reached with ↑/↓ never end up under it.
+- **Cards and rows are reused:** kept by track id and rebuilt only when the song changed (title, artist, file
+  hash, art, duration, date: `describeTrackForCache()`); removed songs are dropped from the cache. Row numbers are
+  updated with `setTrackRowNumber()`. Play looks up the song's position at click time (`playFromTrack()`), so a
+  reused row always plays from the right place.
+- **Focus survives redraws:** when focus belonged to the list or grid (including its menus and the Edit/Delete
+  dialogs), a redraw puts it back on the same song, or on the song now at its old position (the next one after a
+  delete). It never takes focus from the search box or another control. The focused element is also read at the
+  start of each redraw, not only from focus events (Chromium delays those in background windows).
+- **Empty states have a button:** "Try again" (load error, `library.reload()`), "Download a song" (empty library,
+  `context.navigate('download')`), "Clear search" (no match).
+
+### How it was tested
+- Desktop tests: 168 pass. `node --check` on the changed modules.
+- Electron harness (offscreen rendering) running the real Library view and `LibraryStore` with a fake API, the
+  real Delete and Edit dialogs, and real key events. Checked:
+  - Search: the debounce, "20 of 40 songs", Esc, "Clear search" and Ctrl+F.
+  - The band stays at the top after scrolling 900 px, and the focused row stays below it while ↓/↑ go 12 rows.
+  - Delete from the keyboard moves focus to the next song. Edit from the Shift+F10 menu keeps focus on the edited
+    song.
+  - "#" plays the right song after a delete. The load error leads to "Try again", and the list comes back.
+  - A row is the same DOM node after a search is typed and cleared, and row numbers follow the search.
+- The harness needed offscreen rendering (`offscreen: true`, `backgroundThrottling: false`): in a hidden window
+  Chromium delayed the 80 ms timer and the dialog's `close` event.
+
+### Still to do (owner)
+- In `npm start`: search (count, Esc, Ctrl+F), scroll a long list (the header stays), delete and edit a song from
+  the list with the keyboard and with the mouse, and check where focus lands.
