@@ -1,6 +1,6 @@
 {
   "name": "nicplayer-desktop",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "Electron desktop app: downloads YouTube audio with yt-dlp, converts to MP3, serves the library to the phone.",
   "license": "MIT",
