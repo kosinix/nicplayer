@@ -24,6 +24,13 @@ const api = window.nicplayer;
 
 const toast = createToaster(document.getElementById('toast-area'));
 const player = new Player();
+
+// While audio is actually playing (not paused), <html> carries .audio-is-playing:
+// the CSS animates the equalizer icon of the current song only then.
+player.addEventListener('statechange', () => {
+  document.documentElement.classList.toggle('audio-is-playing', player.isPlaying);
+});
+
 const library = new LibraryStore(api);
 const phoneStatus = new PhoneStatusStore(api);
 const appUpdates = new AppUpdateStore(api);

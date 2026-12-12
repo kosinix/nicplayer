@@ -775,6 +775,39 @@ a:hover,
   display: flex;
 }
 
+/* The equalizer bounces while the song plays: each bar grows from its bottom
+   edge at its own pace. It stands still when paused (no .audio-is-playing on
+   <html>, set in app.js) and when Windows animations are turned off. */
+@keyframes equalizer-bar {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .audio-is-playing .is-playing .now-playing-badge rect,
+  .audio-is-playing .is-playing .track-number-equalizer rect {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: equalizer-bar 0.8s ease-in-out infinite alternate;
+  }
+
+  .audio-is-playing .is-playing .now-playing-badge rect:nth-child(2),
+  .audio-is-playing .is-playing .track-number-equalizer rect:nth-child(2) {
+    animation-duration: 0.6s;
+    animation-delay: -0.3s;
+  }
+
+  .audio-is-playing .is-playing .now-playing-badge rect:nth-child(3),
+  .audio-is-playing .is-playing .track-number-equalizer rect:nth-child(3) {
+    animation-duration: 1s;
+    animation-delay: -0.6s;
+  }
+}
+
 /* Card: a small amber disc in the bottom-left corner of the art (the play
    button that appears on hover sits bottom-right). */
 .track-card-art-button .now-playing-badge {

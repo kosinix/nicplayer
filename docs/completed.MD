@@ -1054,3 +1054,12 @@ Nothing.
 
 ### Still to do (owner)
 - Try it in `npm start`: Library → List, hover, click, pause from the row and from the player bar.
+
+## Animated equalizer (built 2026-12-12, branch `library-accessibility`)
+
+The equalizer icon of the current song (list "#" cell, card badge, playlist row) bounces while audio plays: each
+bar scales from its bottom edge (`@keyframes equalizer-bar`, 0.6–1 s per bar, different phases). `app.js` toggles
+`.audio-is-playing` on `<html>` from the player's `statechange`, so the icon stands still when paused, on every
+screen. Inside `@media (prefers-reduced-motion: no-preference)`, so it stays still when Windows animation effects are
+off. Checked in an offscreen Electron harness: the bars' transforms change over time while playing, and are `none`
+when paused and with reduced motion emulated. Desktop tests: 168 pass.
