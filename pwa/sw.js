@@ -63,6 +63,7 @@ const SHELL_FILES = [
   'js/play-queue.js',
   'js/playlist-order.js',
   'js/playlist-records.js',
+  'js/playsesh-records.js',
   'js/player.js',
   'js/resume-download.js',
   'js/sha256.js',
@@ -77,6 +78,7 @@ const SHELL_FILES = [
   'js/views/pairing-views.js',
   'js/views/playlist-view.js',
   'js/views/playlists-view.js',
+  'js/views/playsesh-view.js',
   'js/views/sync-view.js',
 ];
 

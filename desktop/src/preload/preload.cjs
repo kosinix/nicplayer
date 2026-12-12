@@ -35,6 +35,7 @@ const CHANNELS = {
   getSettings: 'settings:get',
   chooseLibraryDirectory: 'settings:choose-library-directory',
   setMaxConcurrentJobs: 'settings:set-max-concurrent-jobs',
+  setPlayseshSkipLimit: 'settings:set-playsesh-skip-limit',
   getYtDlpVersion: 'ytdlp:version',
   updateYtDlp: 'ytdlp:update',
   // App updates (electron-updater)
@@ -150,7 +151,10 @@ const desktopApi = {
 
   // --- Settings and yt-dlp --------------------------------------------------
 
-  /** Resolves to { ok, settings: { libraryDirectory, maxConcurrentJobs, maxAllowedConcurrentJobs } }. */
+  /**
+   * Resolves to { ok, settings: { libraryDirectory, maxConcurrentJobs, maxAllowedConcurrentJobs,
+   * playseshSkipLimit, maxPlayseshSkipLimit } }.
+   */
   getSettings() {
     return ipcRenderer.invoke(CHANNELS.getSettings);
   },
@@ -160,6 +164,10 @@ const desktopApi = {
   },
   setMaxConcurrentJobs(value) {
     return ipcRenderer.invoke(CHANNELS.setMaxConcurrentJobs, value);
+  },
+  /** 0 = never take songs out of a Playsesh. Resolves like getSettings. */
+  setPlayseshSkipLimit(value) {
+    return ipcRenderer.invoke(CHANNELS.setPlayseshSkipLimit, value);
   },
   getYtDlpVersion() {
     return ipcRenderer.invoke(CHANNELS.getYtDlpVersion);

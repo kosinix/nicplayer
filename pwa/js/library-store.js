@@ -1,14 +1,18 @@
-// The app's state: the pairing, the track records and the playlists, kept in
-// memory and in IndexedDB. Screens read from here and listen for its "change" event.
+// The app's state: the pairing, the track records, the playlists and the
+// Playseshes, kept in memory and in IndexedDB. Screens read from here and listen for its "change" event.
 
 import {
   addPendingEvent,
   clearPendingEvents,
+  clearPlayseshes,
   clearTracks,
+  deletePlaysesh as deletePlayseshRecord,
   getAllPlaylists,
+  getAllPlayseshes,
   getAllTracks,
   getSetting,
   putPlaylist,
+  putPlaysesh,
   putTrack,
   putTracks,
   replaceAllPlaylists,
@@ -35,6 +39,20 @@ import {
   newPhonePlaylist,
 } from './playlist-records.js';
 import { appendWithoutDuplicates, moveItem, removeAtIndex } from './playlist-order.js';
+import {
+  addPickedTrack,
+  DEFAULT_SKIP_LIMIT,
+  describeDay,
+  findCurrentPlaysesh,
+  markStarted,
+  newPlaysesh,
+  readSkipLimit,
+  recordCompleted,
+  recordSkip,
+  removeTrack as removeTrackFromPlayseshRecord,
+  sortForList,
+  topArtists,
+} from './playsesh-records.js';
 import { deleteAllTrackFiles, deleteTrackFiles } from './track-files.js';
 import { forgetArtUrl } from './art-urls.js';
 
@@ -48,6 +66,9 @@ export class LibraryStore extends EventTarget {
     this.lastManifestAt = null;
     this.lastSyncAt = null;
     this.removeDeletedSongs = true;
+    this.playseshes = [];
+    this.currentPlayseshId = null;
+    this.playseshSkipLimit = DEFAULT_SKIP_LIMIT;
   }
 
   notifyChange() {
@@ -63,6 +84,9 @@ export class LibraryStore extends EventTarget {
     this.lastManifestAt = await getSetting('lastManifestAt');
     this.lastSyncAt = await getSetting('lastSyncAt');
     this.removeDeletedSongs = await getSetting('removeDeletedSongs', true);
+    this.playseshes = await getAllPlayseshes();
+    this.currentPlayseshId = await getSetting('currentPlayseshId', null);
+    this.playseshSkipLimit = await getSetting('playseshSkipLimit', DEFAULT_SKIP_LIMIT);
     this.notifyChange();
   }
 
@@ -113,7 +137,7 @@ export class LibraryStore extends EventTarget {
 
   /**
    * Stores a new pairing. Pairing with a DIFFERENT computer removes the songs,
-   * playlists and unsent plays of the old one: they belong to that computer's library.
+   * playlists, Playseshes and unsent plays of the old one: they belong to that computer's library.
    */
   async setPairing(pairing) {
     const previousPairing = this.pairing;
@@ -123,8 +147,12 @@ export class LibraryStore extends EventTarget {
       await clearTracks();
       await replaceAllPlaylists([]);
       await clearPendingEvents();
+      await clearPlayseshes();
+      await setSetting('currentPlayseshId', null);
       this.records = [];
       this.playlists = [];
+      this.playseshes = [];
+      this.currentPlayseshId = null;
       this.lastManifestAt = null;
       this.lastSyncAt = null;
       await setSetting('lastManifestAt', null);
@@ -152,6 +180,14 @@ export class LibraryStore extends EventTarget {
       const mergedPlaylists = mergeManifestPlaylists(this.playlists, manifest.playlists);
       this.playlists = mergedPlaylists;
       await replaceAllPlaylists(mergedPlaylists);
+    }
+
+    // Settings made on the computer for the phone. An older computer app sends
+    // none: the phone then keeps the value it has.
+    const skipLimit = readSkipLimit(manifest.phoneSettings);
+    if (skipLimit !== null) {
+      await setSetting('playseshSkipLimit', skipLimit);
+      this.playseshSkipLimit = skipLimit;
     }
 
     await setSetting('lastManifestAt', fetchedAt);
@@ -425,5 +461,168 @@ export class LibraryStore extends EventTarget {
     this.playlists = updatedPlaylists;
     await replaceAllPlaylists(updatedPlaylists);
     this.notifyChange();
+  }
+
+  // -------------------------------------------------------------------------
+  // Playsesh (automatic playlists of picked songs, phone only; see playsesh-records.js)
+  //
+  // Times use the phone's own clock, not the computer's: "a new day" means the
+  // day the person holding the phone sees.
+  // -------------------------------------------------------------------------
+
+  /** Every Playsesh, most recently active first. */
+  playseshList() {
+    return sortForList(this.playseshes);
+  }
+
+  getPlaysesh(playseshId) {
+    const playsesh = this.playseshes.find((candidate) => candidate.id === playseshId);
+    if (playsesh === undefined) {
+      return null;
+    }
+    return playsesh;
+  }
+
+  /** The Playsesh picked songs go into now, or null when the next pick starts a new one. */
+  currentPlaysesh() {
+    return findCurrentPlaysesh(this.playseshes, this.currentPlayseshId, new Date());
+  }
+
+  /** { title: 'Today', artists: 'Artist A, Artist B' } for lists and headers. */
+  describePlaysesh(playsesh) {
+    const title = describeDay(playsesh.createdAt, new Date());
+    // Songs without an artist are left out (no "Unknown artist" in the name).
+    const artistNames = this.playlistTracks(playsesh).map((record) => {
+      if (typeof record.artist !== 'string') {
+        return '';
+      }
+      return record.artist;
+    });
+    const artists = topArtists(artistNames, 3).join(', ');
+    return { title, artists };
+  }
+
+  async savePlaysesh(updatedPlaysesh) {
+    // Memory first, so a skip or pick that arrives during the write sees it.
+    const exists = this.playseshes.some((playsesh) => playsesh.id === updatedPlaysesh.id);
+    if (exists) {
+      this.playseshes = this.playseshes.map((playsesh) => {
+        if (playsesh.id === updatedPlaysesh.id) {
+          return updatedPlaysesh;
+        }
+        return playsesh;
+      });
+    } else {
+      this.playseshes = [...this.playseshes, updatedPlaysesh];
+    }
+    this.notifyChange();
+    await putPlaysesh(updatedPlaysesh);
+  }
+
+  async setCurrentPlayseshId(playseshId) {
+    this.currentPlayseshId = playseshId;
+    await setSetting('currentPlayseshId', playseshId);
+  }
+
+  /** A song you picked yourself has played long enough: it joins today's Playsesh. */
+  async addPickToPlaysesh(trackId) {
+    const nowIso = new Date().toISOString();
+    let playsesh = this.currentPlaysesh();
+    if (playsesh === null) {
+      playsesh = newPlaysesh({ id: crypto.randomUUID(), nowIso });
+    }
+    const updatedPlaysesh = addPickedTrack(playsesh, trackId, nowIso);
+    await this.setCurrentPlayseshId(updatedPlaysesh.id);
+    await this.savePlaysesh(updatedPlaysesh);
+  }
+
+  /** Playing a Playsesh again: songs picked from now on are added to it. */
+  async startPlaysesh(playseshId) {
+    const playsesh = this.getPlaysesh(playseshId);
+    if (playsesh === null) {
+      return;
+    }
+    await this.setCurrentPlayseshId(playseshId);
+    await this.savePlaysesh(markStarted(playsesh, new Date().toISOString()));
+  }
+
+  /** "Start new": the next song picked starts a new Playsesh, even today. */
+  async startNewPlaysesh() {
+    await this.setCurrentPlayseshId(null);
+    this.notifyChange();
+  }
+
+  /**
+   * A song was skipped while its Playsesh played. Returns true when the song
+   * was taken out (skipped playseshSkipLimit times in a row).
+   */
+  async recordPlayseshSkip(playseshId, trackId) {
+    const playsesh = this.getPlaysesh(playseshId);
+    if (playsesh === null) {
+      return false;
+    }
+    const result = recordSkip(playsesh, trackId, this.playseshSkipLimit);
+    await this.saveOrDeleteEmptyPlaysesh(result.playsesh);
+    return result.removed;
+  }
+
+  async recordPlayseshCompleted(playseshId, trackId) {
+    const playsesh = this.getPlaysesh(playseshId);
+    if (playsesh === null) {
+      return;
+    }
+    const updatedPlaysesh = recordCompleted(playsesh, trackId);
+    if (updatedPlaysesh === playsesh) {
+      return;
+    }
+    await this.savePlaysesh(updatedPlaysesh);
+  }
+
+  async removeTrackFromPlaysesh(playseshId, trackId) {
+    const playsesh = this.getPlaysesh(playseshId);
+    if (playsesh === null) {
+      return { ok: false, error: 'That Playsesh no longer exists.' };
+    }
+    await this.saveOrDeleteEmptyPlaysesh(removeTrackFromPlayseshRecord(playsesh, trackId));
+    return { ok: true };
+  }
+
+  /** A Playsesh whose last song was taken out is deleted: an empty one is no use. */
+  async saveOrDeleteEmptyPlaysesh(playsesh) {
+    if (playsesh.trackIds.length === 0) {
+      await this.deletePlaysesh(playsesh.id);
+      return;
+    }
+    await this.savePlaysesh(playsesh);
+  }
+
+  async deletePlaysesh(playseshId) {
+    this.playseshes = this.playseshes.filter((playsesh) => playsesh.id !== playseshId);
+    if (this.currentPlayseshId === playseshId) {
+      await this.setCurrentPlayseshId(null);
+    }
+    this.notifyChange();
+    await deletePlayseshRecord(playseshId);
+  }
+
+  /**
+   * "Keep as playlist": a normal playlist with the Playsesh's songs, which no
+   * longer changes (and syncs to the computer like any playlist made here).
+   * Returns { ok: true, playlist } or { ok: false, error }.
+   */
+  async keepPlayseshAsPlaylist(playseshId, name) {
+    const playsesh = this.getPlaysesh(playseshId);
+    if (playsesh === null) {
+      return { ok: false, error: 'That Playsesh no longer exists.' };
+    }
+    const created = await this.createPlaylist(name);
+    if (!created.ok) {
+      return created;
+    }
+    const added = await this.addTracksToPlaylist(created.playlist.id, playsesh.trackIds);
+    if (!added.ok) {
+      return added;
+    }
+    return { ok: true, playlist: this.getPlaylist(created.playlist.id) };
   }
 }

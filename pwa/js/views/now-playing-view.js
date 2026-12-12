@@ -1,13 +1,22 @@
 // Now playing (mockup "Phone: Now playing"): large art, title/artist, like,
 // seek bar, shuffle / previous / play-pause / next / repeat, and Up next.
-// Shown over the other screens; the ⌄ button (or the phone's Back) closes it.
+// Shown over the other screens; the ⌄ button, the phone's Back, or a swipe
+// down on the top bar or the artwork closes it. ⋯ opens the song options.
 
 import { createElement } from '../dom.js';
 import { createIcon } from '../icons.js';
 import { formatArtist, formatDuration } from '../format.js';
+import { openSongOptions } from '../track-actions.js';
 import { createArtwork, createIconButton } from '../ui-parts.js';
 
 const UP_NEXT_LIMIT = 30;
+
+// Swipe down to close: how far the finger must move before it counts as a
+// drag (so a tap stays a tap), and how far or how fast a drag must go to close.
+const DRAG_START_DISTANCE_PX = 8;
+const CLOSE_DISTANCE_PX = 120;
+const CLOSE_SPEED_PX_PER_MS = 0.5;
+const SNAP_BACK_MS = 200;
 
 export function createNowPlayingView({ player, store }) {
   const artworkSlot = createElement('div', { className: 'now-artwork-slot' });
@@ -33,21 +42,25 @@ export function createNowPlayingView({ player, store }) {
   });
   const nextButton = createIconButton({ icon: 'next', label: 'Next song', onClick: () => player.next() });
   const repeatButton = createIconButton({ icon: 'repeat', label: 'Repeat: off', onClick: () => player.cycleRepeatMode() });
+  repeatButton.setAttribute('aria-pressed', 'false');
+  shuffleButton.setAttribute('aria-pressed', 'false');
 
   const errorElement = createElement('p', { className: 'message message-error', attributes: { hidden: '' } });
   const upNextList = createElement('ol', { className: 'track-list' });
   const upNextHeading = createElement('h3', { className: 'section-heading', text: 'Up next' });
 
   const closeButton = createIconButton({ icon: 'chevronDown', label: 'Close now playing', onClick: close });
+  const optionsButton = createIconButton({ icon: 'more', label: 'Song options', onClick: openOptions });
+
+  // The top bar has no visible title: the screen itself says what it is.
+  // The section keeps its "Now playing" name for screen readers.
+  const topBar = createElement('div', { className: 'now-top' }, [closeButton, optionsButton]);
 
   const element = createElement(
     'section',
     { className: 'now-playing', attributes: { hidden: '', 'aria-label': 'Now playing' } },
     [
-      createElement('div', { className: 'now-top' }, [
-        closeButton,
-        createElement('span', { className: 'now-top-label', text: 'Now playing' }),
-      ]),
+      topBar,
       artworkSlot,
       createElement('div', { className: 'now-heading' }, [
         createElement('div', { className: 'now-heading-text' }, [titleElement, artistElement]),
@@ -71,15 +84,50 @@ export function createNowPlayingView({ player, store }) {
 
   let isSeeking = false;
   let shownArtTrackId = null;
+  // The whole second last given to screen readers; the seek bar's spoken value
+  // changes only when this does, not on every time update.
+  let spokenSecond = null;
 
   seekInput.addEventListener('input', () => {
     isSeeking = true;
-    elapsedElement.textContent = formatDuration(Number(seekInput.value));
+    const position = Number(seekInput.value);
+    elapsedElement.textContent = formatDuration(position);
+    renderSeekBar(position, player.duration());
   });
   seekInput.addEventListener('change', () => {
     player.seekTo(Number(seekInput.value));
     isSeeking = false;
   });
+
+  /**
+   * Paints the played part of the seek bar and sets what a screen reader says
+   * ("0:11 of 3:13" rather than "11.3").
+   */
+  function renderSeekBar(position, duration) {
+    let playedPercent = 0;
+    if (duration > 0) {
+      playedPercent = (position / duration) * 100;
+    }
+    seekInput.style.setProperty('--seek-played', `${playedPercent}%`);
+
+    const wholeSecond = Math.floor(position);
+    if (wholeSecond === spokenSecond) {
+      return;
+    }
+    spokenSecond = wholeSecond;
+    const spokenText = `${formatDuration(position)} of ${formatDuration(duration)}`;
+    seekInput.setAttribute('aria-valuetext', spokenText);
+  }
+
+  function openOptions() {
+    const track = player.current();
+    if (track === null) {
+      return;
+    }
+    // The queue holds copies; the store has the latest record.
+    const record = store.getRecord(track.id) ?? track;
+    openSongOptions({ record, store, player });
+  }
 
   function toggleLike() {
     const track = player.current();
@@ -139,8 +187,12 @@ export function createNowPlayingView({ player, store }) {
     shuffleButton.setAttribute('aria-pressed', String(shuffleOn));
 
     const repeatMode = player.queue.repeatMode;
-    repeatButton.replaceChildren(createIcon(repeatMode === 'one' ? 'repeatOne' : 'repeat', 22));
-    repeatButton.classList.toggle('is-active', repeatMode !== 'off');
+    const repeatOn = repeatMode !== 'off';
+    const repeatOne = repeatMode === 'one';
+    repeatButton.replaceChildren(createIcon(repeatOne ? 'repeatOne' : 'repeat', 22));
+    repeatButton.classList.toggle('is-active', repeatOn);
+    repeatButton.classList.toggle('is-repeat-one', repeatOne);
+    repeatButton.setAttribute('aria-pressed', String(repeatOn));
     repeatButton.setAttribute('aria-label', `Repeat: ${repeatMode}`);
 
     errorElement.hidden = player.lastError === null;
@@ -155,9 +207,150 @@ export function createNowPlayingView({ player, store }) {
     if (isSeeking) {
       return;
     }
-    seekInput.value = String(player.currentTime());
-    elapsedElement.textContent = formatDuration(player.currentTime());
+    const position = player.currentTime();
+    seekInput.value = String(position);
+    elapsedElement.textContent = formatDuration(position);
+    renderSeekBar(position, duration);
   }
+
+  // ---------- Swipe down to close ----------
+  // A drag starts on the top bar or the artwork (not the seek bar, which sits
+  // lower). While the screen is scrolled down, the same drag scrolls it back up
+  // instead, because these areas turn off the browser's own touch scrolling.
+
+  let drag = null;
+  let suppressNextClick = false;
+
+  function onDragStart(event) {
+    const isMainButton = event.button === 0;
+    if (!isMainButton) {
+      return;
+    }
+    drag = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      lastY: event.clientY,
+      startTime: event.timeStamp,
+      isDragging: false,
+      isScrolling: element.scrollTop > 0,
+    };
+  }
+
+  function onDragMove(event) {
+    if (drag === null) {
+      return;
+    }
+    if (event.pointerId !== drag.pointerId) {
+      return;
+    }
+
+    if (drag.isScrolling) {
+      const stepY = event.clientY - drag.lastY;
+      element.scrollTop -= stepY;
+      drag.lastY = event.clientY;
+      return;
+    }
+    const distanceY = event.clientY - drag.startY;
+    if (!drag.isDragging) {
+      // Moving up scrolls the screen (towards Up next), as a normal swipe would.
+      const movedUpFarEnough = distanceY < -DRAG_START_DISTANCE_PX;
+      if (movedUpFarEnough) {
+        drag.isScrolling = true;
+        element.scrollTop -= event.clientY - drag.lastY;
+        drag.lastY = event.clientY;
+        return;
+      }
+      const movedDownFarEnough = distanceY > DRAG_START_DISTANCE_PX;
+      if (!movedDownFarEnough) {
+        return;
+      }
+      drag.isDragging = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      element.style.transition = 'none';
+    }
+
+    const offsetY = Math.max(0, distanceY);
+    element.style.transform = `translateY(${offsetY}px)`;
+  }
+
+  function onDragEnd(event) {
+    if (drag === null) {
+      return;
+    }
+    if (event.pointerId !== drag.pointerId) {
+      return;
+    }
+    const finishedDrag = drag;
+    drag = null;
+    if (!finishedDrag.isDragging) {
+      return;
+    }
+    // The click (if any) follows pointerup in the same task; clear the flag
+    // afterwards in case no click comes.
+    suppressNextClick = true;
+    setTimeout(() => {
+      suppressNextClick = false;
+    }, 0);
+
+    const distanceY = event.clientY - finishedDrag.startY;
+    const elapsedMs = Math.max(1, event.timeStamp - finishedDrag.startTime);
+    const speed = distanceY / elapsedMs;
+    const draggedFarEnough = distanceY > CLOSE_DISTANCE_PX;
+    const flickedFastEnough = speed > CLOSE_SPEED_PX_PER_MS;
+    const isCancelled = event.type === 'pointercancel';
+
+    if (isCancelled) {
+      snapBack();
+      return;
+    }
+    if (draggedFarEnough) {
+      close();
+      return;
+    }
+    if (flickedFastEnough) {
+      close();
+      return;
+    }
+    snapBack();
+  }
+
+  function snapBack() {
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) {
+      element.style.transition = 'none';
+    } else {
+      element.style.transition = `transform ${SNAP_BACK_MS}ms ease-out`;
+    }
+    element.style.transform = '';
+  }
+
+  function resetDragPosition() {
+    drag = null;
+    element.style.transition = '';
+    element.style.transform = '';
+  }
+
+  for (const dragArea of [topBar, artworkSlot]) {
+    dragArea.classList.add('now-drag-area');
+    dragArea.addEventListener('pointerdown', onDragStart);
+    dragArea.addEventListener('pointermove', onDragMove);
+    dragArea.addEventListener('pointerup', onDragEnd);
+    dragArea.addEventListener('pointercancel', onDragEnd);
+  }
+
+  // A drag that starts or ends on ⌄ or ⋯ must not also press that button.
+  topBar.addEventListener(
+    'click',
+    (event) => {
+      if (!suppressNextClick) {
+        return;
+      }
+      suppressNextClick = false;
+      event.stopPropagation();
+      event.preventDefault();
+    },
+    true,
+  );
 
   player.addEventListener('change', (event) => {
     if (element.hidden) {
@@ -184,6 +377,7 @@ export function createNowPlayingView({ player, store }) {
   window.addEventListener('popstate', () => {
     if (!element.hidden) {
       element.hidden = true;
+      resetDragPosition();
     }
   });
 
@@ -191,6 +385,8 @@ export function createNowPlayingView({ player, store }) {
     if (player.current() === null) {
       return;
     }
+    resetDragPosition();
+    spokenSecond = null;
     element.hidden = false;
     history.pushState({ nowPlaying: true }, '');
     renderTrack();
@@ -203,6 +399,7 @@ export function createNowPlayingView({ player, store }) {
       return;
     }
     element.hidden = true;
+    resetDragPosition();
     if (history.state?.nowPlaying === true) {
       history.back();
     }

@@ -8,6 +8,8 @@
 //                    "storagePersisted" boolean, the answer of navigator.storage.persist()
 //                    "removeDeletedSongs" boolean (default true), "Remove songs deleted on the computer"
 //                    "lastSyncAt"     ISO time of the last Sync now that finished without errors
+//                    "playseshSkipLimit"   number from the computer's settings (manifest phoneSettings)
+//                    "currentPlayseshId"   the Playsesh new picks go into today, or null (see playsesh-records.js)
 //   tracks         one record per song the computer has told us about (keyPath "id"):
 //                    the manifest fields { id, title, artist, durationSec, sha256, size,
 //                    hasArt, updatedAt, deletedAt } plus this phone's own fields:
@@ -16,19 +18,23 @@
 //   pendingEvents  play/skip/complete/like events waiting to be sent (autoIncrement key);
 //                    Sync now sends them with POST /events, then deletes them.
 //   playlists      (version 2) one record per playlist (keyPath "id"), see playlist-records.js
+//   playseshes     (version 3) automatic playlists of picked songs (keyPath "id"), see playsesh-records.js.
+//                    Phone only: never sent to the computer.
 //
 // Versions:
 //   1  Phase 4: settings, tracks, pendingEvents
 //   2  Phase 5: + playlists
+//   3  Playsesh: + playseshes
 // createStores() only adds what is missing, so it upgrades from any older version.
 
 const DATABASE_NAME = 'nicplayer';
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 
 export const STORE_SETTINGS = 'settings';
 export const STORE_TRACKS = 'tracks';
 export const STORE_PENDING_EVENTS = 'pendingEvents';
 export const STORE_PLAYLISTS = 'playlists';
+export const STORE_PLAYSESHES = 'playseshes';
 
 let openDatabasePromise = null;
 
@@ -44,6 +50,9 @@ function createStores(database) {
   }
   if (!database.objectStoreNames.contains(STORE_PLAYLISTS)) {
     database.createObjectStore(STORE_PLAYLISTS, { keyPath: 'id' });
+  }
+  if (!database.objectStoreNames.contains(STORE_PLAYSESHES)) {
+    database.createObjectStore(STORE_PLAYSESHES, { keyPath: 'id' });
   }
 }
 
@@ -252,5 +261,35 @@ export async function replaceAllPlaylists(playlists) {
   for (const playlist of playlists) {
     store.put(playlist);
   }
+  await transactionDone(transaction);
+}
+
+// ---------------------------------------------------------------------------
+// Playseshes
+// ---------------------------------------------------------------------------
+
+export async function getAllPlayseshes() {
+  return readAll(STORE_PLAYSESHES);
+}
+
+export async function putPlaysesh(playsesh) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PLAYSESHES, 'readwrite');
+  transaction.objectStore(STORE_PLAYSESHES).put(playsesh);
+  await transactionDone(transaction);
+}
+
+export async function deletePlaysesh(playseshId) {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PLAYSESHES, 'readwrite');
+  transaction.objectStore(STORE_PLAYSESHES).delete(playseshId);
+  await transactionDone(transaction);
+}
+
+/** Removes every Playsesh (used when pairing with a different computer). */
+export async function clearPlayseshes() {
+  const database = await openDatabase();
+  const transaction = database.transaction(STORE_PLAYSESHES, 'readwrite');
+  transaction.objectStore(STORE_PLAYSESHES).clear();
   await transactionDone(transaction);
 }

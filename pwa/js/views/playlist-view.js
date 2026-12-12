@@ -96,7 +96,10 @@ export function createPlaylistView({ store, player, navigate }) {
     } else if (shuffle) {
       startIndex = Math.floor(Math.random() * tracks.length);
     }
-    await player.playList(tracks, startIndex);
+    // Only a song tapped in the list counts as picked for the Playsesh, not
+    // the first song of "Play" or "Shuffle".
+    const startIsPick = startTrackId !== null;
+    await player.playList(tracks, startIndex, { startIsPick });
   }
 
   function showPlaylistOptions() {

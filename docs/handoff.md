@@ -66,6 +66,7 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
 | Deleted songs | Setting "Remove songs deleted on the computer", default on; a song **playing** keeps its file until the next sync (Phase 5). |
 | Remove from phone | Sticks (`keepOffPhone`): Sync never re-downloads it; "On your computer only" list with Download (Phase 5). |
 | Phone playlists | IndexedDB `playlists` (database version 2), `changedOnPhone` until sent; manifest replaces the rest (Phase 5). |
+| Playsesh | Phone-only automatic playlists of picked songs, one per calendar day, replayed in pick order; IndexedDB `playseshes` (database version 3, so Radio's neighbors store becomes version 4). Skip limit (default 3) is a desktop setting sent as manifest `phoneSettings` (2026-12-12, completed.MD "Playsesh"). |
 
 ---
 
@@ -289,7 +290,7 @@ Use soft deletes (`deleted_at`) so the phone learns about deletions during sync.
 ## 8. Radio (Spotify-style "similar songs")
 
 > ⏸ **Deferred (owner's decision, 2026-12-11):** Phases 6 and 7 are on hold. Do not build radio features until
-> the owner brings them back. Notes for when it resumes are in §11.3.
+> the owner brings them back. Notes for when it resumes are in §11.5.
 
 ### 8.1 Scoring on the desktop
 For every track, compute a similarity score against every other track and keep the **top 20 neighbors**
@@ -443,9 +444,13 @@ design review, phase 1"). Still to do, in order:
   do not add an in-app appearance switch.
 
 **Next:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
-(§11.3), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).
+(§11.5), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).
 
-### 11.3 Deferred: Radio (Phases 6–7), notes for later
+### 11.4 Playsesh: built 2026-12-12, real-phone check pending
+See completed.MD "Playsesh" for the rules and the owner's checklist. Owner still to do: full desktop `npm test`
+(the worktree it was built in had no `node_modules`) and the real-phone check.
+
+### 11.5 Deferred: Radio (Phases 6–7), notes for later
 - Tables `neighbors` and `mix_cache` exist (no repository functions); the manifest sends `neighbors: {}`
   (`desktop/src/main/lan/manifest.js`). `play_events` already fill from the phone.
 - Open decisions: when the YouTube Mix fetch runs (bot check!) and how often `mix_cache` is refreshed;
