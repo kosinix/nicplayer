@@ -332,6 +332,12 @@ export class Player extends EventTarget {
 
     this.songWasAdded = false;
 
+    // Tell the screens at once: the mini player (and so Now playing) appears
+    // only on this, and the song lists mark the playing song. It runs the
+    // listeners right away and waits for nothing, so play() below still starts
+    // without a gap when the screen is locked.
+    this.notify('track');
+
     // A file read ahead of time is used at once, with no await before play():
     // with the screen locked, waiting here can leave the phone silent.
     let file = this.takePreloadedFile(track.id);
