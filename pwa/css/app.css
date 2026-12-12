@@ -540,16 +540,19 @@ p {
 .now-top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   width: 100%;
   margin-bottom: 12px;
 }
 
-.now-top-label {
-  flex: 1;
-  margin-right: 44px;
-  text-align: center;
-  color: var(--text-secondary);
-  font-size: 13px;
+.now-top .icon-button {
+  color: var(--text);
+}
+
+/* Swipe down to close starts here; the script scrolls the screen itself when
+   it is scrolled down, so the browser's own touch scrolling is off. */
+.now-drag-area {
+  touch-action: none;
 }
 
 .now-heading {
@@ -575,10 +578,76 @@ p {
   color: var(--text-secondary);
 }
 
+/* Seek bar: a 44px-tall touch area with a thin track drawn inside it. The
+   script sets --seek-played to the played share (e.g. 6%). */
 .seek {
+  --seek-played: 0%;
+  --seek-thumb-size: 14px;
   width: 100%;
-  margin: 18px 0 0;
-  accent-color: var(--accent);
+  height: 44px;
+  margin: 6px 0 -8px;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.seek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--seek-played),
+    var(--border) var(--seek-played),
+    var(--border) 100%
+  );
+}
+
+.seek::-webkit-slider-thumb {
+  width: var(--seek-thumb-size);
+  height: var(--seek-thumb-size);
+  /* Centre the thumb on the 4px track. */
+  margin-top: calc((4px - var(--seek-thumb-size)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* Bigger thumb while the finger is on it; no animation (it changes on
+   every seek, see the Now playing review). */
+.seek:active {
+  --seek-thumb-size: 22px;
+}
+
+.seek:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-small);
+}
+
+/* Firefox: the same track and thumb. */
+.seek::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.seek::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.seek::-moz-range-thumb {
+  width: var(--seek-thumb-size);
+  height: var(--seek-thumb-size);
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .seek-times {
@@ -602,8 +671,25 @@ p {
   color: var(--text);
 }
 
+/* Shuffle and repeat when on: amber icon plus a tinted tile, so "on" is not
+   shown by colour alone. Repeat-one also gets a dot under the icon. */
 .now-controls .icon-button.is-active {
+  position: relative;
+  border-radius: var(--radius);
+  background: rgb(245 165 36 / 0.16);
   color: var(--accent);
+}
+
+.now-controls .icon-button.is-repeat-one::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .play-button-large {
