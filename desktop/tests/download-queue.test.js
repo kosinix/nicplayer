@@ -42,7 +42,7 @@ class StubbedDownloadQueue extends DownloadQueue {
   async deleteWorkDirectory() {}
 }
 
-function createQueue(maxConcurrentJobs) {
+function createQueue(maxConcurrentJobs, downloadFormat = 'm4a') {
   const database = openDatabase(':memory:');
   const jobsRepository = createJobsRepository(database);
   const tracksRepository = createTracksRepository(database);
@@ -51,6 +51,7 @@ function createQueue(maxConcurrentJobs) {
     tracksRepository,
     getLibraryDirectory: () => 'unused',
     getMaxConcurrentJobs: () => maxConcurrentJobs,
+    getDownloadFormat: () => downloadFormat,
   });
   return { queue, jobsRepository };
 }
@@ -141,4 +142,12 @@ test('holdNewJobs keeps added jobs waiting until releaseHeldJobs', async () => {
   await waitForAsyncWork();
   assert.equal(queue.hasRunningJobs(), true);
   assert.equal(queue.startCountByJobId.get(result.job.id), 1);
+});
+
+test('a job keeps the download format chosen in Settings when it was added', () => {
+  const m4aQueue = createQueue(0, 'm4a').queue;
+  assert.equal(m4aQueue.enqueue(VIDEO_URLS[0], {}).job.options.audioFormat, 'm4a');
+
+  const mp3Queue = createQueue(0, 'mp3').queue;
+  assert.equal(mp3Queue.enqueue(VIDEO_URLS[0], {}).job.options.audioFormat, 'mp3');
 });

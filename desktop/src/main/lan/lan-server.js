@@ -4,7 +4,7 @@
 // Routes:
 //   POST /pair                 { token, deviceName } -> { deviceId, deviceKey }   (no device key needed)
 //   GET  /manifest             tracks, playlists, neighbors
-//   GET  /tracks/<id>/audio    the MP3 (HTTP Range supported, HEAD too)
+//   GET  /tracks/<id>/audio    the MP3 or M4A (HTTP Range supported, HEAD too)
 //   GET  /tracks/<id>/art      the JPG
 //   POST /events               play/skip/complete/like events from the phone
 //   POST /playlists            playlists made or changed on the phone

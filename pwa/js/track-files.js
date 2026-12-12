@@ -35,6 +35,9 @@ async function getSubdirectory(name) {
   return root.getDirectoryHandle(name, { create: true });
 }
 
+// Always "<id>.mp3", also for M4A songs: the name is only a storage key, and keeping
+// it fixed means songs saved before M4A existed need no migration. Playback does
+// not depend on it (see player.js).
 function audioFileName(trackId) {
   return `${trackId}.mp3`;
 }

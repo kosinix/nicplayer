@@ -1,5 +1,6 @@
-// Step 2 of the download flow: one yt-dlp process downloads the audio, converts it
-// to MP3, embeds metadata and square album art, and writes the square art as a JPG.
+// Step 2 of the download flow: one yt-dlp process downloads the audio, saves it as
+// M4A (no re-encode when YouTube offers AAC, which is usual) or converts it to MP3,
+// embeds metadata and square album art, and writes the square art as a JPG.
 //
 // Every flag below was checked against the yt-dlp 2026.12.06 README and tested with
 // a real download (see docs/completed.MD). Notes on the non-obvious ones:
@@ -10,6 +11,7 @@
 
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+import { AUDIO_FORMATS } from '../audio-formats.js';
 import { binaries } from '../binaries.js';
 import { explainYtDlpFailure, killProcessTree, summarizeYtDlpErrors } from '../process-utils.js';
 import { buildCommonYtDlpArguments } from './common-arguments.js';
@@ -59,14 +61,15 @@ export function buildAlbumArtArguments(artOptions) {
   return artArguments;
 }
 
-function buildDownloadArguments(videoUrl, workDirectory, artOptions) {
+function buildDownloadArguments(videoUrl, workDirectory, artOptions, audioFormat) {
   const outputTemplate = path.join(workDirectory, '%(id)s.%(ext)s');
+  const format = AUDIO_FORMATS[audioFormat];
   return [
     ...buildCommonYtDlpArguments(),
     '--no-playlist',
-    '--format', 'bestaudio',
+    '--format', format.ytDlpFormat,
     '--extract-audio',
-    '--audio-format', 'mp3',
+    '--audio-format', format.key,
     '--audio-quality', '0',
     '--embed-metadata',
     ...buildAlbumArtArguments(artOptions),
@@ -83,14 +86,16 @@ function buildDownloadArguments(videoUrl, workDirectory, artOptions) {
 }
 
 /**
- * Starts a download. Returns { completion, cancel }.
+ * Starts a download. audioFormat is a key of AUDIO_FORMATS ('m4a' or 'mp3').
+ * Returns { completion, cancel }.
  *   completion: Promise resolving to { filePath, metadata, warnings }
  *               or rejecting with DownloadCancelledError / Error.
  *   cancel():   stops yt-dlp and everything it started.
  * onProgress receives { stage: 'downloading' | 'converting', percent, speed, eta }.
  */
-export function startAudioDownload({ videoUrl, workDirectory, artOptions, onProgress }) {
-  const child = spawn(binaries.ytDlp, buildDownloadArguments(videoUrl, workDirectory, artOptions), {
+export function startAudioDownload({ videoUrl, workDirectory, artOptions, audioFormat, onProgress }) {
+  const downloadArguments = buildDownloadArguments(videoUrl, workDirectory, artOptions, audioFormat);
+  const child = spawn(binaries.ytDlp, downloadArguments, {
     windowsHide: true,
   });
 
@@ -157,7 +162,7 @@ export function startAudioDownload({ videoUrl, workDirectory, artOptions, onProg
         return;
       }
       if (finalFilePath === null) {
-        reject(new Error('yt-dlp finished but did not report the MP3 file path.'));
+        reject(new Error('yt-dlp finished but did not report the audio file path.'));
         return;
       }
       resolve({ filePath: finalFilePath, metadata, warnings: stderrTextLines });

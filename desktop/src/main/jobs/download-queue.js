@@ -7,7 +7,7 @@
 //   any unfinished state  -> cancelled    (process killed, partial files deleted)
 //
 // Each job works inside its own folder, <library>/.incomplete/<jobId>/. Only the
-// finished MP3 and JPG are moved into the library, so cancelling or failing a job
+// finished audio file (MP3 or M4A) and JPG are moved into the library, so cancelling or failing a job
 // simply deletes that folder and can never touch files of other tracks.
 
 import { EventEmitter } from 'node:events';
@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, rm, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { AUDIO_FORMATS, isAudioFormatKey } from '../audio-formats.js';
 import { writeTitleAndArtist } from '../ffmpeg/write-tags.js';
 import { sha256OfFile } from '../hash-file.js';
 import { DownloadCancelledError, startAudioDownload } from '../ytdlp/download-audio.js';
@@ -31,6 +32,15 @@ function getArtOptions(jobOptions) {
     saveArtAsJpg: jobOptions.saveArtAsJpg !== false,
   };
 }
+
+// Jobs saved before the format setting existed were all MP3.
+function getAudioFormat(jobOptions) {
+  if (isAudioFormatKey(jobOptions.audioFormat)) {
+    return jobOptions.audioFormat;
+  }
+  return 'mp3';
+}
+
 const INCOMPLETE_FOLDER_NAME = '.incomplete';
 
 export class DownloadQueue extends EventEmitter {
@@ -40,13 +50,15 @@ export class DownloadQueue extends EventEmitter {
    * @param {object} dependencies.tracksRepository
    * @param {() => string} dependencies.getLibraryDirectory
    * @param {() => number} dependencies.getMaxConcurrentJobs
+   * @param {() => string} dependencies.getDownloadFormat  'm4a' or 'mp3' (Settings)
    */
-  constructor({ jobsRepository, tracksRepository, getLibraryDirectory, getMaxConcurrentJobs }) {
+  constructor({ jobsRepository, tracksRepository, getLibraryDirectory, getMaxConcurrentJobs, getDownloadFormat }) {
     super();
     this.jobsRepository = jobsRepository;
     this.tracksRepository = tracksRepository;
     this.getLibraryDirectory = getLibraryDirectory;
     this.getMaxConcurrentJobs = getMaxConcurrentJobs;
+    this.getDownloadFormat = getDownloadFormat;
 
     // jobId -> { cancelRequested, cancelDownload } for jobs that are running now.
     this.runningJobs = new Map();
@@ -78,6 +90,7 @@ export class DownloadQueue extends EventEmitter {
    * Adds a download. options = { title, artist, splitArtistTitle, embedArt,
    * cropArtToSquare, saveArtAsJpg } (all optional: empty title/artist are filled
    * from the video title after the download; the art options default to true).
+   * The audio format is the one chosen in Settings when the job is added.
    * Returns { ok: true, job } or { ok: false, error }.
    */
   enqueue(pastedUrl, options = {}) {
@@ -106,6 +119,7 @@ export class DownloadQueue extends EventEmitter {
       embedArt: options.embedArt !== false,
       cropArtToSquare: options.cropArtToSquare !== false,
       saveArtAsJpg: options.saveArtAsJpg !== false,
+      audioFormat: this.getDownloadFormat(),
     };
 
     const jobId = randomUUID();
@@ -134,7 +148,7 @@ export class DownloadQueue extends EventEmitter {
     }
 
     // Once files are being moved into the library, stopping halfway would leave an
-    // MP3 without a database row, so the last few seconds cannot be cancelled.
+    // audio file without a database row, so the last few seconds cannot be cancelled.
     if (runningJob.isSavingToLibrary) {
       return { ok: false, error: 'Too late to cancel: the track is already being saved to your library.' };
     }
@@ -275,6 +289,7 @@ export class DownloadQueue extends EventEmitter {
       videoUrl: job.url,
       workDirectory,
       artOptions: getArtOptions(job.options),
+      audioFormat: getAudioFormat(job.options),
       onProgress: (progress) => this.handleDownloadProgress(job.id, progress),
     });
     runningJob.cancelDownload = download.cancel;
@@ -294,11 +309,12 @@ export class DownloadQueue extends EventEmitter {
     this.throwIfCancelled(runningJob);
     runningJob.isSavingToLibrary = true;
 
-    // 3. Write tags while moving the MP3 into the library (no re-encode).
+    // 3. Write tags while moving the audio file into the library (no re-encode).
     await mkdir(libraryDirectory, { recursive: true });
     const videoId = job.options.videoId;
-    const finalMp3Path = path.join(libraryDirectory, `${videoId}.mp3`);
-    await writeTitleAndArtist({ sourcePath: downloadResult.filePath, destinationPath: finalMp3Path, title, artist });
+    const audioFormat = AUDIO_FORMATS[getAudioFormat(job.options)];
+    const finalAudioPath = path.join(libraryDirectory, `${videoId}${audioFormat.extension}`);
+    await writeTitleAndArtist({ sourcePath: downloadResult.filePath, destinationPath: finalAudioPath, title, artist });
 
     // 4. Move the square JPG next to it (yt-dlp names it <id>.jpg in the work folder),
     //    unless the user unticked "Save art as JPG".
@@ -311,8 +327,8 @@ export class DownloadQueue extends EventEmitter {
     }
 
     // 5. Record the track.
-    const fileSha256 = await sha256OfFile(finalMp3Path);
-    const fileStats = await stat(finalMp3Path);
+    const fileSha256 = await sha256OfFile(finalAudioPath);
+    const fileStats = await stat(finalAudioPath);
     const durationSec = typeof metadata.duration === 'number' ? Math.round(metadata.duration) : null;
 
     this.tracksRepository.upsert({
@@ -320,7 +336,7 @@ export class DownloadQueue extends EventEmitter {
       title,
       artist,
       durationSec,
-      filePath: finalMp3Path,
+      filePath: finalAudioPath,
       artPath: finalArtPath,
       sha256: fileSha256,
       size: fileStats.size,

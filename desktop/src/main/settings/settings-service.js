@@ -4,6 +4,7 @@
 
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { AUDIO_FORMATS, DEFAULT_AUDIO_FORMAT, isAudioFormatKey } from '../audio-formats.js';
 
 export const DEFAULT_MAX_CONCURRENT_JOBS = 3;
 export const MAX_ALLOWED_CONCURRENT_JOBS = 10;
@@ -12,6 +13,9 @@ export const MAX_ALLOWED_CONCURRENT_JOBS = 10;
 // current Playsesh (pwa/js/playsesh-records.js isRemovingSkip). Default on.
 // The phone receives the value in the manifest, so a change applies after its next sync.
 const PLAYSESH_SKIP_REMOVES_SETTING = 'playsesh_skip_removes';
+
+// 'm4a' (default) or 'mp3': the format new downloads are saved in.
+const DOWNLOAD_FORMAT_SETTING = 'download_format';
 
 /**
  * @param {object} dependencies
@@ -39,6 +43,14 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
     return !isOff;
   }
 
+  function getDownloadFormat() {
+    const storedValue = settingsRepository.get(DOWNLOAD_FORMAT_SETTING, DEFAULT_AUDIO_FORMAT);
+    if (isAudioFormatKey(storedValue)) {
+      return storedValue;
+    }
+    return DEFAULT_AUDIO_FORMAT;
+  }
+
   function getSettings() {
     return {
       ok: true,
@@ -47,6 +59,7 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
         maxConcurrentJobs: getMaxConcurrentJobs(),
         maxAllowedConcurrentJobs: MAX_ALLOWED_CONCURRENT_JOBS,
         playseshSkipRemoves: getPlayseshSkipRemoves(),
+        downloadFormat: getDownloadFormat(),
       },
     };
   }
@@ -104,17 +117,32 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
     return getSettings();
   }
 
+  /** Downloads already in the queue keep the format they were added with. */
+  function setDownloadFormat(value) {
+    if (typeof value !== 'string') {
+      return { ok: false, error: 'The download format must be text.' };
+    }
+    if (!isAudioFormatKey(value)) {
+      const allowedFormats = Object.keys(AUDIO_FORMATS).join(', ');
+      return { ok: false, error: `Unknown download format "${value}" (allowed: ${allowedFormats}).` };
+    }
+    settingsRepository.set(DOWNLOAD_FORMAT_SETTING, value);
+    return getSettings();
+  }
+
   /** The settings the phone receives in the manifest (section "phoneSettings"). */
   function getPhoneSettings() {
     return { playseshSkipRemoves: getPlayseshSkipRemoves() };
   }
 
   return {
+    getDownloadFormat,
     getLibraryDirectory,
     getMaxConcurrentJobs,
     getPlayseshSkipRemoves,
     getPhoneSettings,
     getSettings,
+    setDownloadFormat,
     setLibraryDirectory,
     setMaxConcurrentJobs,
     setPlayseshSkipRemoves,

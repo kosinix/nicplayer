@@ -2,7 +2,8 @@
 // controls (Media Session API).
 //
 // Songs always play from the phone's own storage (OPFS), never from the
-// computer: the MP3 File becomes an object URL, which is revoked as soon as the
+// computer: the song's File (MP3 or M4A; Chrome detects which from its bytes, so
+// the stored name "<id>.mp3" does not matter) becomes an object URL, which is revoked as soon as the
 // next song is loaded so the memory is freed.
 //
 // Playsesh (playsesh-records.js): every song that has played for

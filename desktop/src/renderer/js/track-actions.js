@@ -69,7 +69,7 @@ export async function deleteTrack(context, track) {
     title: 'Delete from library?',
     message:
       `"${formatTrackName(track)}" will be removed from the library and from every playlist. ` +
-      'The MP3 and its album art go to the Recycle Bin, so you can still restore the files from there.',
+      'The song file and its album art go to the Recycle Bin, so you can still restore the files from there.',
     confirmLabel: 'Delete',
     danger: true,
   });
