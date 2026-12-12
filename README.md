@@ -6,7 +6,7 @@
 
 **No subscriptions. No ads. Just your music.**
 
-Paste a YouTube link on your Windows PC and nicplayer saves it as a tagged MP3 with album art.
+Search YouTube or paste a link on your Windows PC, and nicplayer saves the song as a tagged MP3 with album art.
 Your Android phone syncs the library over home Wi-Fi and plays it anywhere, with no connection.
 
 [**⬇ Download for Windows**](https://github.com/kosinix/nicplayer/releases/latest/download/nicplayer-setup.exe) &nbsp;·&nbsp;
@@ -15,7 +15,7 @@ Your Android phone syncs the library over home Wi-Fi and plays it anywhere, with
 
 <br><br>
 
-<img src="site/screenshots/desktop-download.webp" alt="The desktop app downloading a song, with recently added songs below" width="100%">
+<img src="site/screenshots/desktop-search.webp" alt="The desktop app searching YouTube, with play and Download buttons on each result" width="100%">
 
 <br><br>
 
@@ -31,12 +31,13 @@ Your Android phone syncs the library over home Wi-Fi and plays it anywhere, with
 
 | On your computer (Windows) | On your phone (Android) |
 |---|---|
-| Paste a YouTube link and download it as a high-quality MP3 | Install the app from Chrome in one tap, no app store needed |
-| Title and artist filled in for you, and you can edit them | Pair with your computer by scanning a QR code |
-| Square album art embedded in the file and saved as a JPG | **Sync now** copies new songs, art and playlists over Wi-Fi |
-| Up to 3 downloads at once, with live progress | Plays fully offline from the phone's own storage |
-| Library with search, a built-in player and playlists | Lock-screen controls with album art |
-| Keeps the downloader up to date with one click | Playlists made on the phone sync back to the computer |
+| Search YouTube and play a result before you save it, or paste a link | Install the app from Chrome in one tap, no app store needed |
+| Downloads as a high-quality MP3 | Pair with your computer by scanning a QR code |
+| Title and artist filled in for you, and you can edit them | **Sync now** copies new songs, art and playlists over Wi-Fi |
+| Square album art embedded in the file and saved as a JPG | Plays fully offline from the phone's own storage |
+| Up to 3 downloads at once, with live progress | Lock-screen controls with album art |
+| Library with search, a built-in player and playlists | Playlists made on the phone sync back to the computer |
+| Keeps the downloader up to date with one click | |
 
 Everything stays on your own devices. There is no account, no cloud and no server in between: the phone talks to
 your computer directly on your home network.

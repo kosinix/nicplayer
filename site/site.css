@@ -746,6 +746,11 @@ strong {
   grid-template-columns: repeat(2, 1fr);
 }
 
+/* A screenshot that takes the whole row, above the others. */
+.screenshot-wide {
+  grid-column: 1 / -1;
+}
+
 .screenshot-row-phone {
   grid-template-columns: repeat(3, minmax(0, 260px));
   justify-content: center;

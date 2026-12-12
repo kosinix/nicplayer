@@ -1265,6 +1265,12 @@ Nothing.
   Desktop suite 193/193. Checked in the running app (Chrome DevTools Protocol): the search tab opens by default,
   10 results, a preview plays with progress and time, clearing the box removes the results.
 
+- About page (`site/`) and README updated for search: hero text and drawn mockup ("late night drive" + Search),
+  step 1 "Find a song", a feature line, and new screenshots from the owner (cropped to the window content, WebP):
+  `desktop-search.webp` (full width, new `.screenshot-wide`) and `desktop-library.webp`, beside the pairing one.
+  The old `desktop-download.webp` (link form before the tabs) was removed. The page deploys when this branch is
+  merged to master (pages.yml), so merge it together with the release that ships search.
+
 ### Still to do (owner)
 - Listen to a preview; check that the music player and a preview never play together.
 - `npm start`: switch tabs (mouse and arrow keys), search, download a result → it appears in the queue and in
