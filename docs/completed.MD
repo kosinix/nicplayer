@@ -1216,7 +1216,7 @@ Nothing.
   check again; next day a new Playsesh starts; "Start new" works; Keep as playlist syncs to the computer.
 - Upgrade check: an installed phone with database version 2 opens fine after the update (store added on upgrade).
 
-## Download screen: "YouTube link | YouTube search" tabs (built 2026-12-12, branch `youtube-search`)
+## Download screen: "YouTube link | YouTube search" tabs (built 2026-12-12, branch `youtube-search`; released in 0.6.0)
 
 ### Installed
 - Nothing. Search uses the bundled yt-dlp.
@@ -1268,8 +1268,8 @@ Nothing.
 - About page (`site/`) and README updated for search: hero text and drawn mockup ("late night drive" + Search),
   step 1 "Find a song", a feature line, and new screenshots from the owner (cropped to the window content, WebP):
   `desktop-search.webp` (full width, new `.screenshot-wide`) and `desktop-library.webp`, beside the pairing one.
-  The old `desktop-download.webp` (link form before the tabs) was removed. The page deploys when this branch is
-  merged to master (pages.yml), so merge it together with the release that ships search.
+  The old `desktop-download.webp` (link form before the tabs) was removed. Merged to master and released as
+  **0.6.0** (minor version for the new feature) on 2026-12-12; the about page deployed with that push.
 
 ### Still to do (owner)
 - Listen to a preview; check that the music player and a preview never play together.
