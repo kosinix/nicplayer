@@ -851,7 +851,10 @@ a:hover,
   user-select: none;
 }
 
-.track-row:hover {
+/* The row under the pointer, and the row that has keyboard focus (↑/↓ in the
+   Library list), are highlighted the same way. */
+.track-row:hover,
+.track-row:focus-within {
   background: var(--panel-raised);
 }
 

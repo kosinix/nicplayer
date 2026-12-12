@@ -9,7 +9,7 @@
 import { createButton, createElement } from './dom.js';
 import { createArtwork, formatDate, formatDuration } from './format.js';
 import { createIcon } from './icons.js';
-import { openTrackMenu } from './track-actions.js';
+import { deleteTrack, openTrackMenu } from './track-actions.js';
 
 export function createMoreButton(context, track, onPlay, extraItems) {
   const button = createButton(
@@ -38,6 +38,33 @@ export function createTrackTitle(track) {
   ]);
 }
 
+/**
+ * Right-click on element (or Shift+F10 / the Menu key while something inside it
+ * has focus) opens the same menu as its ⋮ button.
+ * - Mouse: the menu opens at the pointer.
+ * - Keyboard: Chromium reports button -1; the menu opens under the ⋮ button.
+ * Escape gives focus back to what had it, or to primaryButton.
+ */
+export function attachTrackContextMenu(context, element, track, { onPlay, extraItems, moreButton, primaryButton }) {
+  element.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+
+    let returnFocusTo = primaryButton;
+    const focusIsInside = element.contains(document.activeElement);
+    if (focusIsInside) {
+      returnFocusTo = document.activeElement;
+    }
+
+    const openedByKeyboard = event.button === -1;
+    if (openedByKeyboard) {
+      openTrackMenu(context, moreButton, track, { onPlay, extraItems, returnFocusTo });
+      return;
+    }
+    const point = { x: event.clientX, y: event.clientY };
+    openTrackMenu(context, moreButton, track, { onPlay, extraItems, point, returnFocusTo });
+  });
+}
+
 function describeArtist(track) {
   if (track.artist === '') {
     return 'Unknown artist';
@@ -62,16 +89,16 @@ export function createTrackCard(context, track, { onPlay, subtitle }) {
     createTrackTitle(track),
     createElement('div', { className: 'track-artist', text: subtitleText }),
   ]);
-  const footer = createElement('div', { className: 'track-card-footer' }, [
-    text,
-    createMoreButton(context, track, onPlay, []),
-  ]);
+  const moreButton = createMoreButton(context, track, onPlay, []);
+  const footer = createElement('div', { className: 'track-card-footer' }, [text, moreButton]);
 
-  return createElement(
+  const card = createElement(
     'div',
     { className: 'track-card', attributes: { 'data-track-id': track.id } },
     [artButton, footer],
   );
+  attachTrackContextMenu(context, card, track, { onPlay, extraItems: [], moreButton, primaryButton: artButton });
+  return card;
 }
 
 /**
@@ -101,6 +128,9 @@ function createTrackNumberButton(track, number) {
  * number: the row's position in the list as shown (1, 2, 3, ...).
  * A single click anywhere on the row (except the ⋮ button) plays the song, or
  * pauses/resumes it when it is already the current song.
+ * Keyboard inside the row: ←/→ move between the "#" button and ⋮, Delete asks to
+ * delete the song, Shift+F10 or the Menu key opens its menu. Moving between rows
+ * (↑/↓) is up to the list (library-view.js).
  */
 export function createTrackRow(context, track, { onPlay, number }) {
   const numberButton = createTrackNumberButton(track, number);
@@ -141,6 +171,25 @@ export function createTrackRow(context, track, { onPlay, number }) {
       onPlay();
     }
   });
+
+  row.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowRight' && event.target === numberButton) {
+      event.preventDefault();
+      moreButton.focus();
+      return;
+    }
+    if (event.key === 'ArrowLeft' && event.target === moreButton) {
+      event.preventDefault();
+      numberButton.focus();
+      return;
+    }
+    if (event.key === 'Delete') {
+      event.preventDefault();
+      deleteTrack(context, track);
+    }
+  });
+
+  attachTrackContextMenu(context, row, track, { onPlay, extraItems: [], moreButton, primaryButton: numberButton });
   return row;
 }
 

@@ -6,7 +6,7 @@ import { askForText, confirmAction } from '../dialogs.js';
 import { createButton, createElement } from '../dom.js';
 import { createArtwork, formatDuration } from '../format.js';
 import { createIcon } from '../icons.js';
-import { createMoreButton, createNowPlayingBadge, createTrackTitle, markPlayingTrack } from '../track-components.js';
+import { attachTrackContextMenu, createMoreButton, createNowPlayingBadge, createTrackTitle, markPlayingTrack } from '../track-components.js';
 
 function describeSongCount(count) {
   if (count === 1) {
@@ -175,7 +175,8 @@ export function createPlaylistsView(context) {
       icon: 'close',
       onSelect: () => removeTrack(playlist, index),
     };
-    const moreButton = createMoreButton(context, track, () => playFrom(index, { shuffle: false }), [removeItem]);
+    const playThisTrack = () => playFrom(index, { shuffle: false });
+    const moreButton = createMoreButton(context, track, playThisTrack, [removeItem]);
 
     let artistText = track.artist;
     if (artistText === '') {
@@ -196,7 +197,14 @@ export function createPlaylistsView(context) {
       createElement('span', { className: 'track-row-cell', text: formatDuration(track.durationSec) }),
       createElement('div', { className: 'playlist-track-actions' }, [moveUpButton, moveDownButton, moreButton]),
     ]);
-    row.addEventListener('dblclick', () => playFrom(index, { shuffle: false }));
+    row.addEventListener('dblclick', playThisTrack);
+    // Right-click: the same menu as ⋮, "Remove from playlist" included.
+    attachTrackContextMenu(context, row, track, {
+      onPlay: playThisTrack,
+      extraItems: [removeItem],
+      moreButton,
+      primaryButton: moreButton,
+    });
     return row;
   }
 

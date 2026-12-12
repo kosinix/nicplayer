@@ -1063,3 +1063,40 @@ bar scales from its bottom edge (`@keyframes equalizer-bar`, 0.6–1 s per bar, 
 screen. Inside `@media (prefers-reduced-motion: no-preference)`, so it stays still when Windows animation effects are
 off. Checked in an offscreen Electron harness: the bars' transforms change over time while playing, and are `none`
 when paused and with reduced motion emulated. Desktop tests: 168 pass.
+
+## Library design review, phase 2: right-click and keyboard (built 2026-12-12, branch `library-accessibility`)
+
+Phase 2 of the plan in handoff.md §11.3, **without sortable column headers** (the owner left those out).
+
+### Installed
+Nothing.
+
+### What was built
+- **Right-click menu** (`context-menus.md › Support context menus consistently throughout your app`):
+  `attachTrackContextMenu()` in `track-components.js` gives Library rows, Library and "Recently added" cards, and
+  playlist rows (with "Remove from <playlist>") the same menu as their ⋮ button. A mouse right-click opens it at the
+  pointer (`openPopupMenu(..., { point })`, flipped left/up near the window edge). Shift+F10 and the Menu key fire
+  the same `contextmenu` event with `button === -1` (checked in Electron), and then it opens under the ⋮ button.
+  Escape gives focus back to what had it (`returnFocusTo`).
+- **Menu keys** (`popup-menu.js`): ↑/↓ move between items and wrap around; Home/End go to the first/last item.
+- **Library list keyboard** (`library-view.js`): the list is one Tab stop (a roving `tabindex` on the "#" buttons;
+  ⋮ buttons are `tabindex=-1`). ↑/↓, Page Up/Down (10 rows), Home and End move between rows, and Tab returns to the
+  last row used. Inside a row (`createTrackRow`): → moves to ⋮ and ← moves back, Delete runs "Delete from library…"
+  (the confirmation opens with Cancel focused), Enter/Space on "#" plays or pauses. The focused row is highlighted
+  like a hovered one (`.track-row:focus-within`).
+- Selection: the owner's click-to-play rule stays. There is no separate selected state: the focused row plays the
+  part. Multi-select is not built.
+
+### How it was tested
+- Desktop tests: 168 pass. `node --check` on every changed module.
+- Offscreen Electron harness running the real Library view (fake library and player), driven by real keyboard and
+  mouse input (`sendInputEvent`): the Tab order, the arrow, page and Home/End keys, ←/→, Shift+F10 with ↓ in the
+  menu, Escape giving focus back, Delete opening the dialog, and right-click on a row and a card at the pointer.
+  The harness found one fault: the tab stop only moved in `focusin`, which Chromium delays while the window is in
+  the background. The arrow handler now moves it as well. After the fix, 4 of 4 runs passed.
+- Playlist rows were not driven in the harness (they need the playlist API). They use the same function as rows
+  and cards.
+
+### Still to do (owner)
+- In `npm start`: right-click a song in the Library (grid and list), in a playlist and in Recently added; use the
+  Library list with the keyboard only.

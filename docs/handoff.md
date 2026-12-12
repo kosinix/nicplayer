@@ -413,7 +413,10 @@ A review of the desktop Library page against Apple's Human Interface Guidelines 
 four-phase plan. **Phase 1 (accessibility) is built** on branch `library-accessibility` (completed.MD, "Library
 design review, phase 1"). Still to do, in order:
 
-- **Phase 2, desktop conventions** (`popup-menu.js`, `library-view.js`, `track-components.js`, `app.css`; also
+- **Phase 2 is built (2026-12-12)** except sortable headers, which the owner left out (completed.MD, "Library
+  design review, phase 2"). Also built: the "#" column with click to play, and the animated equalizer. The original
+  phase 2 notes follow for reference:
+- **Phase 2, desktop conventions (original plan)** (`popup-menu.js`, `library-view.js`, `track-components.js`, `app.css`; also
   affects Recently added and playlists, so check those):
   - Right-click on a row or card opens the same menu as ⋮ (`openPopupMenu` must accept a point, not only an anchor).
   - Clickable column headers (Title, Artist, Time, Added) with a direction arrow and `aria-sort`; clicking again

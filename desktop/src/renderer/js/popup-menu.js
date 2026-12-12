@@ -1,5 +1,6 @@
-// The ⋮ menu shown next to songs. One menu is open at a time; it closes on a
-// click outside, on Escape, on scroll or when an item is chosen.
+// The menu for a song: under its ⋮ button, or at the pointer on a right-click.
+// One menu is open at a time; it closes on a click outside, on Escape, on
+// scroll or when an item is chosen. ↑/↓, Home and End move between its items.
 
 import { createElement } from './dom.js';
 import { createIcon } from './icons.js';
@@ -9,8 +10,16 @@ let closeOpenMenu = null;
 /**
  * Opens a menu under (or above, if there is no room) the anchor button.
  * items: [{ label, icon?, danger?, onSelect }] or the string 'separator'.
+ * options.point: { x, y } in window coordinates: open there instead (right-click).
+ * options.returnFocusTo: the element that gets focus back on Escape
+ *   (default: the anchor).
  */
-export function openPopupMenu(anchorElement, items) {
+export function openPopupMenu(anchorElement, items, options = {}) {
+  let returnFocusTo = anchorElement;
+  if (options.returnFocusTo !== undefined) {
+    returnFocusTo = options.returnFocusTo;
+  }
+
   if (closeOpenMenu !== null) {
     closeOpenMenu();
   }
@@ -39,7 +48,11 @@ export function openPopupMenu(anchorElement, items) {
   }
 
   document.body.append(menu);
-  positionMenu(menu, anchorElement);
+  if (options.point !== undefined) {
+    positionMenuAtPoint(menu, options.point);
+  } else {
+    positionMenu(menu, anchorElement);
+  }
 
   function handlePointerDown(event) {
     const clickedInsideMenu = menu.contains(event.target);
@@ -50,8 +63,10 @@ export function openPopupMenu(anchorElement, items) {
   function handleKeyDown(event) {
     if (event.key === 'Escape') {
       close();
-      anchorElement.focus();
+      returnFocusTo.focus();
+      return;
     }
+    moveFocusWithArrowKeys(menu, event);
   }
 
   function close() {
@@ -77,6 +92,66 @@ export function openPopupMenu(anchorElement, items) {
   if (firstItem !== null) {
     firstItem.focus();
   }
+}
+
+/** ↑/↓ move to the previous/next item (wrapping around), Home/End to the first/last. */
+function moveFocusWithArrowKeys(menu, event) {
+  const menuItems = [...menu.querySelectorAll('button')];
+  if (menuItems.length === 0) {
+    return;
+  }
+  const lastIndex = menuItems.length - 1;
+  const currentIndex = menuItems.indexOf(document.activeElement);
+
+  let targetIndex = null;
+  if (event.key === 'ArrowDown') {
+    if (currentIndex === -1 || currentIndex === lastIndex) {
+      targetIndex = 0;
+    } else {
+      targetIndex = currentIndex + 1;
+    }
+  } else if (event.key === 'ArrowUp') {
+    if (currentIndex <= 0) {
+      targetIndex = lastIndex;
+    } else {
+      targetIndex = currentIndex - 1;
+    }
+  } else if (event.key === 'Home') {
+    targetIndex = 0;
+  } else if (event.key === 'End') {
+    targetIndex = lastIndex;
+  }
+
+  if (targetIndex === null) {
+    return;
+  }
+  // Keep the key from also scrolling the page or moving the list behind the menu.
+  event.preventDefault();
+  event.stopPropagation();
+  menuItems[targetIndex].focus();
+}
+
+/** The menu's top-left corner at the point, flipped left/up when it would leave the window. */
+function positionMenuAtPoint(menu, point) {
+  const menuBox = menu.getBoundingClientRect();
+  const margin = 8;
+
+  let top = point.y;
+  const fitsBelow = top + menuBox.height <= window.innerHeight - margin;
+  if (!fitsBelow) {
+    top = point.y - menuBox.height;
+  }
+  top = Math.max(margin, top);
+
+  let left = point.x;
+  const fitsRight = left + menuBox.width <= window.innerWidth - margin;
+  if (!fitsRight) {
+    left = point.x - menuBox.width;
+  }
+  left = Math.max(margin, left);
+
+  menu.style.top = `${top}px`;
+  menu.style.left = `${left}px`;
 }
 
 function positionMenu(menu, anchorElement) {

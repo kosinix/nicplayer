@@ -34,6 +34,36 @@ function sortTracks(tracks, sortBy) {
   });
 }
 
+// How many rows Page Up / Page Down move in the list.
+const PAGE_ROW_COUNT = 10;
+
+/**
+ * Where ↑/↓/Home/End/Page Up/Page Down move from currentIndex, or null for any
+ * other key. Stops at the first and last row (no wrapping).
+ */
+function findTargetRowIndex(key, currentIndex, rowCount) {
+  const lastIndex = rowCount - 1;
+  if (key === 'ArrowDown') {
+    return Math.min(currentIndex + 1, lastIndex);
+  }
+  if (key === 'ArrowUp') {
+    return Math.max(currentIndex - 1, 0);
+  }
+  if (key === 'PageDown') {
+    return Math.min(currentIndex + PAGE_ROW_COUNT, lastIndex);
+  }
+  if (key === 'PageUp') {
+    return Math.max(currentIndex - PAGE_ROW_COUNT, 0);
+  }
+  if (key === 'Home') {
+    return 0;
+  }
+  if (key === 'End') {
+    return lastIndex;
+  }
+  return null;
+}
+
 function matchesSearch(track, searchWords) {
   const searchableText = `${track.title} ${track.artist}`.toLocaleLowerCase();
   return searchWords.every((word) => searchableText.includes(word));
@@ -47,6 +77,8 @@ export function createLibraryView(context) {
     layout = 'grid';
   }
   let sortBy = 'added';
+  // The list row that Tab lands on (its "#" button): the last row that had focus.
+  let activeTrackId = null;
 
   // --- Toolbar --------------------------------------------------------------
 
@@ -144,8 +176,65 @@ export function createLibraryView(context) {
       });
       const list = createElement('div', { className: 'track-list' }, [header, ...rows]);
       results.replaceChildren(list);
+      setUpListKeyboard(list, rows);
     }
     markCurrentTrack();
+  }
+
+  /**
+   * One tab stop for the whole list (a "roving" tabindex): only the active row's
+   * "#" button is in the Tab order; ⋮ buttons are reached with → or Shift+F10.
+   * ↑/↓, Page Up/Down, Home and End move focus between rows.
+   */
+  function setUpListKeyboard(list, rows) {
+    let activeRow = rows[0];
+    for (const row of rows) {
+      if (row.getAttribute('data-track-id') === activeTrackId) {
+        activeRow = row;
+      }
+      for (const button of row.querySelectorAll('button')) {
+        button.tabIndex = -1;
+      }
+    }
+    activeRow.querySelector('.track-number-button').tabIndex = 0;
+
+    function makeActive(row) {
+      if (row === activeRow) {
+        return;
+      }
+      activeRow.querySelector('.track-number-button').tabIndex = -1;
+      row.querySelector('.track-number-button').tabIndex = 0;
+      activeRow = row;
+      activeTrackId = row.getAttribute('data-track-id');
+    }
+
+    // Focus that arrives by mouse or by the menu's Escape also moves the tab stop.
+    list.addEventListener('focusin', (event) => {
+      const focusedRow = event.target.closest('.track-row');
+      if (focusedRow === null) {
+        return;
+      }
+      makeActive(focusedRow);
+    });
+
+    list.addEventListener('keydown', (event) => {
+      const currentRow = event.target.closest('.track-row');
+      if (currentRow === null) {
+        return;
+      }
+      const currentIndex = rows.indexOf(currentRow);
+      const targetIndex = findTargetRowIndex(event.key, currentIndex, rows.length);
+      if (targetIndex === null) {
+        return;
+      }
+      // The key would otherwise scroll the page as well.
+      event.preventDefault();
+      const targetRow = rows[targetIndex];
+      // Move the tab stop here too, not only in focusin: Chromium delays focus
+      // events while the window is in the background.
+      makeActive(targetRow);
+      targetRow.querySelector('.track-number-button').focus();
+    });
   }
 
   function setLayout(newLayout) {
