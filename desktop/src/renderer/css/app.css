@@ -788,19 +788,6 @@ a:hover,
   color: var(--on-accent);
 }
 
-/* List row: the same amber disc, centered on the small art. On hover the play
-   overlay, which comes later in the button, is drawn over it. */
-.track-row-art-button .now-playing-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 24px;
-  height: 24px;
-  border-radius: 12px;
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
 .track-list {
   display: flex;
   flex-direction: column;
@@ -809,7 +796,7 @@ a:hover,
 .track-list-header,
 .track-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 3fr) minmax(0, 2fr) 64px 110px 40px;
+  grid-template-columns: 32px 40px minmax(0, 3fr) minmax(0, 2fr) 64px 110px 40px;
   align-items: center;
   gap: 16px;
   padding: 6px 12px;
@@ -821,40 +808,83 @@ a:hover,
   border-bottom: 1px solid var(--panel-raised);
 }
 
+.track-list-number-heading {
+  text-align: center;
+}
+
+/* A single click on the row plays it, so clicking must not select its text. */
 .track-row {
   border-radius: var(--radius);
+  user-select: none;
 }
 
 .track-row:hover {
   background: var(--panel-raised);
 }
 
-.track-row-art-button {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-small);
-  background: none;
-  cursor: pointer;
-}
-
-.track-row-art-button .play-overlay {
-  position: absolute;
-  inset: 0;
+/* Track number cell: the "#" column. Shows the number, or an icon chosen from
+   the row's state (table in createTrackNumberButton, track-components.js). */
+.track-number-button {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-small);
-  background: rgba(0, 0, 0, 0.6);
-  color: var(--text);
-  opacity: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
 
-.track-row:hover .play-overlay,
-.track-row-art-button:focus-visible .play-overlay {
-  opacity: 1;
+.track-number-icon {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+}
+
+.track-number-equalizer {
+  color: var(--accent);
+}
+
+/* Any row, hovered (or its number button focused): the number becomes play. */
+.track-row:hover .track-number-text,
+.track-number-button:focus-visible .track-number-text {
+  display: none;
+}
+
+.track-row:hover .track-number-play,
+.track-number-button:focus-visible .track-number-play {
+  display: flex;
+}
+
+/* The current song: the equalizer instead of the number. */
+.track-row.is-playing .track-number-text {
+  display: none;
+}
+
+.track-row.is-playing .track-number-equalizer {
+  display: flex;
+}
+
+/* The current song, hovered: play (when paused, from the rule above) or pause. */
+.track-row.is-playing:hover .track-number-equalizer,
+.track-row.is-playing .track-number-button:focus-visible .track-number-equalizer {
+  display: none;
+}
+
+.track-row.is-playing:not(.is-paused):hover .track-number-play,
+.track-row.is-playing:not(.is-paused) .track-number-button:focus-visible .track-number-play {
+  display: none;
+}
+
+.track-row.is-playing:not(.is-paused):hover .track-number-pause,
+.track-row.is-playing:not(.is-paused) .track-number-button:focus-visible .track-number-pause {
+  display: flex;
 }
 
 .track-row .track-title {

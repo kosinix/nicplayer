@@ -1020,3 +1020,37 @@ Nothing.
 ### Still to do (owner)
 - Look at it in `npm start`: play a song and check Library grid, Library list, a playlist and Download → Recently
   added; tab through the Library to see the new focus ring; optionally turn on a Windows contrast theme.
+
+## Library list: "#" column and click to play (built 2026-12-12, branch `library-accessibility`)
+
+The owner's design for the Library list view.
+
+### Installed
+Nothing.
+
+### What was built
+- A first column "#" with the row's position in the list as shown (search and sort applied), heading "#".
+- The cell is a button (`createTrackNumberButton()` in `track-components.js`); CSS picks what it shows:
+
+  | Row | Not hovered | Hovered (or button focused) |
+  |---|---|---|
+  | Not the current song | number | play icon |
+  | Current song, playing | equalizer (amber) | pause icon |
+  | Current song, paused | equalizer (amber) | play icon |
+
+- A single click anywhere on the row plays it from that position (the visible list becomes the queue); on the
+  current song it pauses or resumes. The ⋮ button is excluded, and the second click of a double-click is ignored
+  (it would pause the song the first click started). The old double-click handler is gone; rows use
+  `user-select: none`.
+- The list art is plain artwork now (no play overlay, no badge): the "#" cell does that job. Cards keep their badge.
+- `updateTrackRowPlayback(container, trackId, isPlaying)` marks the current row, sets `.is-paused`, and keeps the
+  button label "Play <title>" / "Pause <title>" right. The Library calls it on `trackchange` and `statechange`.
+
+### How it was tested
+- Desktop tests: 168 pass.
+- Offscreen Electron harness with the real components and CSS and a fake player: clicks on a row play it, the
+  second click of a double-click and clicks on ⋮ are ignored, a click on the current row toggles; real mouse hover
+  (sendInputEvent) screenshots of the three states above match the table.
+
+### Still to do (owner)
+- Try it in `npm start`: Library → List, hover, click, pause from the row and from the player bar.

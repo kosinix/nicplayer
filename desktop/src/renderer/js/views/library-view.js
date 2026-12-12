@@ -3,7 +3,7 @@
 
 import { createButton, createElement } from '../dom.js';
 import { createIcon } from '../icons.js';
-import { createTrackCard, createTrackRow, markPlayingTrack } from '../track-components.js';
+import { createTrackCard, createTrackRow, updateTrackRowPlayback } from '../track-components.js';
 
 const LAYOUT_STORAGE_KEY = 'nicplayer.libraryLayout';
 
@@ -130,6 +130,7 @@ export function createLibraryView(context) {
       results.replaceChildren(grid);
     } else {
       const header = createElement('div', { className: 'track-list-header', attributes: { 'aria-hidden': 'true' } }, [
+        createElement('span', { className: 'track-list-number-heading', text: '#' }),
         createElement('span'),
         createElement('span', { text: 'Title' }),
         createElement('span', { text: 'Artist' }),
@@ -137,7 +138,10 @@ export function createLibraryView(context) {
         createElement('span', { text: 'Added' }),
         createElement('span'),
       ]);
-      const rows = visibleTracks.map((track, index) => createTrackRow(context, track, { onPlay: () => playFrom(index) }));
+      const rows = visibleTracks.map((track, index) => {
+        const rowNumber = index + 1;
+        return createTrackRow(context, track, { onPlay: () => playFrom(index), number: rowNumber });
+      });
       const list = createElement('div', { className: 'track-list' }, [header, ...rows]);
       results.replaceChildren(list);
     }
@@ -156,7 +160,7 @@ export function createLibraryView(context) {
     if (currentTrack !== null) {
       currentId = currentTrack.id;
     }
-    markPlayingTrack(results, currentId);
+    updateTrackRowPlayback(results, currentId, player.isPlaying);
   }
 
   searchInput.addEventListener('input', render);
@@ -166,6 +170,8 @@ export function createLibraryView(context) {
   });
   library.addEventListener('change', render);
   player.addEventListener('trackchange', markCurrentTrack);
+  // Play/pause changes which icon the playing row shows on hover.
+  player.addEventListener('statechange', markCurrentTrack);
 
   render();
 

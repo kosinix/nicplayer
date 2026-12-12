@@ -74,25 +74,99 @@ export function createTrackCard(context, track, { onPlay, subtitle }) {
   );
 }
 
-/** A list row: art (click to play), title, artist, duration, date added, ⋮ menu. */
-export function createTrackRow(context, track, { onPlay }) {
-  const playOverlay = createElement('span', { className: 'play-overlay' }, [createIcon('play', 16)]);
-  const artButton = createButton(
-    { className: 'track-row-art-button', label: `Play ${track.title}`, onClick: onPlay },
-    [createArtwork(track, 'artwork-small'), createNowPlayingBadge(12), playOverlay],
-  );
+/**
+ * The "#" cell of a list row: a button that shows one of four things, chosen by
+ * CSS from the row's state (see "Track number cell" in app.css):
+ *
+ *   row state                  not hovered    hovered
+ *   not the current song       the number     play icon
+ *   current song, playing      equalizer      pause icon
+ *   current song, paused       equalizer      play icon
+ *
+ * Its label ("Play …" / "Pause …") is kept up to date by updateTrackRowPlayback().
+ */
+function createTrackNumberButton(track, number) {
+  const button = createButton({ className: 'track-number-button', label: `Play ${track.title}` }, [
+    createElement('span', { className: 'track-number-text', text: String(number) }),
+    createElement('span', { className: 'track-number-icon track-number-play' }, [createIcon('play', 14)]),
+    createElement('span', { className: 'track-number-icon track-number-pause' }, [createIcon('pause', 14)]),
+    createElement('span', { className: 'track-number-icon track-number-equalizer' }, [createIcon('nowPlaying', 16)]),
+  ]);
+  button.setAttribute('data-track-title', track.title);
+  return button;
+}
+
+/**
+ * A list row: number, art, title, artist, duration, date added, ⋮ menu.
+ * number: the row's position in the list as shown (1, 2, 3, ...).
+ * A single click anywhere on the row (except the ⋮ button) plays the song, or
+ * pauses/resumes it when it is already the current song.
+ */
+export function createTrackRow(context, track, { onPlay, number }) {
+  const numberButton = createTrackNumberButton(track, number);
+  const moreButton = createMoreButton(context, track, onPlay, []);
 
   const row = createElement('div', { className: 'track-row', attributes: { 'data-track-id': track.id } }, [
-    artButton,
+    numberButton,
+    createArtwork(track, 'artwork-small'),
     createTrackTitle(track),
     createElement('div', { className: 'track-row-cell', text: describeArtist(track) }),
     createElement('div', { className: 'track-row-cell', text: formatDuration(track.durationSec) }),
     createElement('div', { className: 'track-row-cell', text: formatDate(track.addedAt) }),
-    createMoreButton(context, track, onPlay, []),
+    moreButton,
   ]);
-  // Double-click anywhere on the row plays it, like most desktop players.
-  row.addEventListener('dblclick', onPlay);
+
+  row.addEventListener('click', (event) => {
+    // A double-click sends two clicks: the second one would pause the song the
+    // first one just started, so only the first click of a series counts.
+    const isRepeatedClick = event.detail > 1;
+    if (isRepeatedClick) {
+      return;
+    }
+    // The ⋮ button opens its menu; it must not also play the song.
+    const clickedButton = event.target.closest('button');
+    const clickedAnotherButton = clickedButton !== null && clickedButton !== numberButton;
+    if (clickedAnotherButton) {
+      return;
+    }
+
+    const currentTrack = context.player.currentTrack;
+    let isCurrentSong = false;
+    if (currentTrack !== null) {
+      isCurrentSong = currentTrack.id === track.id;
+    }
+    if (isCurrentSong) {
+      context.player.togglePlayPause();
+    } else {
+      onPlay();
+    }
+  });
   return row;
+}
+
+/**
+ * Marks the current song (markPlayingTrack) and, for list rows, whether it is
+ * paused: .is-paused switches the hover icon from pause to play. Also updates
+ * the label of each row's "#" button to say what a click will do.
+ */
+export function updateTrackRowPlayback(container, trackId, isPlaying) {
+  markPlayingTrack(container, trackId);
+
+  const rows = container.querySelectorAll('.track-row');
+  for (const row of rows) {
+    const isCurrent = row.classList.contains('is-playing');
+    const isPausedCurrent = isCurrent && !isPlaying;
+    row.classList.toggle('is-paused', isPausedCurrent);
+
+    const numberButton = row.querySelector('.track-number-button');
+    const trackTitle = numberButton.getAttribute('data-track-title');
+    let label = `Play ${trackTitle}`;
+    if (isCurrent && isPlaying) {
+      label = `Pause ${trackTitle}`;
+    }
+    numberButton.setAttribute('aria-label', label);
+    numberButton.setAttribute('title', label);
+  }
 }
 
 /**

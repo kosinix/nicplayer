@@ -421,7 +421,9 @@ design review, phase 1"). Still to do, in order:
     `localStorage`; add Time as a sort key.
   - Selection and keyboard: list as `role="grid"` with a roving `tabindex`; ↑/↓ move, Enter plays, Shift+F10 or the
     Menu key opens the menu, Delete runs "Delete from library…"; single click selects (persistent highlight),
-    double-click plays. Later: Ctrl/Shift multi-select for "Add to playlist".
+    **but** since 2026-12-12 a single click on a Library row plays it (the owner's choice, see completed.MD "Library
+    list: # column"), so selection needs another gesture (e.g. click the row's empty area with Ctrl, or keyboard
+    only); ask the owner. Later: Ctrl/Shift multi-select for "Add to playlist".
 - **Phase 3, search and robustness** (`library-view.js`): count "12 of 340 songs" while searching; Esc clears,
   Ctrl+F focuses; sticky header + toolbar; reuse row elements by track id instead of rebuilding, debounce search
   ~80 ms, keep focus on the row after Edit (next row after Delete); empty states get buttons ("Download a song",
