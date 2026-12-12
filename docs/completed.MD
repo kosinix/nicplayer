@@ -1281,3 +1281,14 @@ Nothing.
 - `npm start`: switch tabs (mouse and arrow keys), search, download a result → it appears in the queue and in
   Recently added with the artist/title split; restart → the last tab is still open; Ctrl+V a link on the search
   tab → switches to the link tab.
+
+## Phone: mini player and Now playing did not appear (fixed 2026-12-12)
+
+- **Bug (in 0.5.2's phone app):** tapping a song played it, but the mini player never appeared, so Now playing
+  could not be opened. "Keep playing between songs with the screen locked" (`66e8057`) removed
+  `this.notify('track')` from `Player.loadCurrentTrack`; the mini player shows itself (and the lists mark the
+  playing song) only on that event.
+- **Fix:** the notice is sent again at the start of `loadCurrentTrack`. It is a synchronous `dispatchEvent`, so
+  `play()` still starts without an await in between (the screen-locked rule holds).
+- Test: `tests/pwa/player-preload.test.js` "loading a song tells the screens that the song changed" (failed
+  before the fix). PWA suite 84/84. Not yet checked on the phone.

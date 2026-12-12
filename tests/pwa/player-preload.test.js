@@ -68,3 +68,26 @@ test('forgetting the preload drops the file', () => {
   player.forgetPreloadedFile();
   assert.equal(player.takePreloadedFile('b'), null);
 });
+
+// The mini player (and through it Now playing) appears only when the player
+// says the song changed. 0.5.2 lost that notice when a song started loading,
+// so tapping a song played it but the mini player never showed up.
+test('loading a song tells the screens that the song changed', async () => {
+  const fakeAudio = new EventTarget();
+  fakeAudio.paused = true;
+  fakeAudio.ended = false;
+  fakeAudio.pause = () => {};
+  fakeAudio.load = () => {};
+  fakeAudio.removeAttribute = () => {};
+  const fakeStore = { recordEvent: async () => {} };
+  const player = new Player(fakeAudio, fakeStore);
+  player.queue.setTracks([songA], 0);
+  // Preloaded, so the test needs no phone storage.
+  player.preloaded = { trackId: 'a', file: new Blob(['mp3']) };
+
+  const changeKinds = [];
+  player.addEventListener('change', (event) => changeKinds.push(event.detail.kind));
+  await player.loadCurrentTrack({ autoplay: false });
+
+  assert.ok(changeKinds.includes('track'), `expected a 'track' change, got: ${changeKinds.join(', ')}`);
+});
