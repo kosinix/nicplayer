@@ -1,4 +1,4 @@
-// One Playsesh: its songs in the order you picked them, Play (in that order,
+// One Playsesh: its songs in the order they were added, Play (in that order,
 // repeating), and ⋮ for "Keep as playlist" / "Delete Playsesh". Songs that are
 // not on this phone are greyed out and skipped when playing.
 // A Playsesh stays on this phone: it is not sent to the computer (a playlist
@@ -117,7 +117,7 @@ export function createPlayseshView({ store, player, navigate, openPlaylist }) {
   async function confirmDelete(playsesh, description) {
     const confirmed = await openConfirmDialog({
       title: `Delete the Playsesh "${description.title}"?`,
-      message: 'The songs stay on this phone. Only this list of picks is deleted.',
+      message: 'The songs stay on this phone. Only this list of songs is deleted.',
       confirmLabel: 'Delete',
     });
     if (!confirmed) {
@@ -150,10 +150,6 @@ export function createPlayseshView({ store, player, navigate, openPlaylist }) {
     let subtitle = formatArtist(record);
     if (!isPlayable) {
       subtitle += ' · Not on this phone';
-    }
-    const skipCount = playsesh.skipCounts[record.id] ?? 0;
-    if (skipCount > 0) {
-      subtitle += ` · skipped ${skipCount}×`;
     }
 
     const current = player.current();

@@ -37,7 +37,7 @@ export function createPlaylistsView({ store, player, openPlaylist, openPlaysesh 
   });
   const playseshEmptyMessage = createElement('p', {
     className: 'muted',
-    text: 'Songs you pick yourself are collected here, one Playsesh per day. Play one again to keep adding to it.',
+    text: 'Songs you listen to are collected here, one Playsesh per day. Skip a song a few seconds in to leave it out. Play one again to keep adding to it.',
   });
   const playseshSection = createElement('div', { attributes: { 'aria-label': 'Playsesh' } }, [
     createElement('div', { className: 'section-row' }, [createElement('h1', { text: 'Playsesh' }), startNewButton]),
@@ -48,7 +48,7 @@ export function createPlaylistsView({ store, player, openPlaylist, openPlaysesh 
 
   async function startNewPlaysesh() {
     await store.startNewPlaysesh();
-    showToast('The next song you pick starts a new Playsesh.');
+    showToast('The next song you play starts a new Playsesh.');
   }
 
   function createPlayseshRow(playsesh, currentPlaysesh) {
@@ -63,7 +63,7 @@ export function createPlaylistsView({ store, player, openPlaylist, openPlaysesh 
     if (isPlaying) {
       title += ' · playing';
     } else if (isCurrent) {
-      title += ' · adding picks';
+      title += ' · adding songs';
     }
 
     const button = createElement(

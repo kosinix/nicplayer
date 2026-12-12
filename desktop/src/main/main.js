@@ -188,7 +188,6 @@ async function startApplication() {
     pairingTokens,
     getAllowedOrigin: () => phoneSyncService.getAllowedOrigin(),
     runInTransaction: (work) => database.transaction(work)(),
-    getPhoneSettings: settingsService.getPhoneSettings,
     onChange: (change) => {
       for (const listener of phoneChangeListeners) {
         listener(change);

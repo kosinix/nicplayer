@@ -2,15 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  addPickedTrack,
+  addPlayedTrack,
   describeDay,
   findCurrentPlaysesh,
+  isRemovingSkip,
   localDayKey,
   markStarted,
   newPlaysesh,
-  readSkipLimit,
-  recordCompleted,
-  recordSkip,
   removeTrack,
   sortForList,
   topArtists,
@@ -52,59 +50,29 @@ test('replaying an old Playsesh makes it current again today', () => {
   assert.equal(findCurrentPlaysesh([replayed], 'p1', MONDAY_NIGHT), replayed);
 });
 
-test('picked songs are added once, in the order first picked', () => {
+test('played songs are added once, in the order first added', () => {
   let playsesh = playseshWith();
-  playsesh = addPickedTrack(playsesh, 'a', MONDAY_MORNING.toISOString());
-  playsesh = addPickedTrack(playsesh, 'b', MONDAY_MORNING.toISOString());
-  playsesh = addPickedTrack(playsesh, 'a', MONDAY_NIGHT.toISOString());
+  playsesh = addPlayedTrack(playsesh, 'a', MONDAY_MORNING.toISOString());
+  playsesh = addPlayedTrack(playsesh, 'b', MONDAY_MORNING.toISOString());
+  playsesh = addPlayedTrack(playsesh, 'a', MONDAY_NIGHT.toISOString());
   assert.deepEqual(playsesh.trackIds, ['a', 'b']);
   assert.equal(playsesh.lastActiveAt, MONDAY_NIGHT.toISOString());
 });
 
-test('a song skipped skipLimit times in a row is taken out', () => {
-  let playsesh = playseshWith({ trackIds: ['a', 'b'] });
-  let result = recordSkip(playsesh, 'a', 3);
-  assert.equal(result.removed, false);
-  result = recordSkip(result.playsesh, 'a', 3);
-  assert.equal(result.removed, false);
-  assert.equal(result.playsesh.skipCounts.a, 2);
-  result = recordSkip(result.playsesh, 'a', 3);
-  assert.equal(result.removed, true);
-  assert.deepEqual(result.playsesh.trackIds, ['b']);
-  assert.equal(result.playsesh.skipCounts.a, undefined);
+test('a skip removes the song only between 3 and 30 seconds in', () => {
+  assert.equal(isRemovingSkip(0), false);
+  assert.equal(isRemovingSkip(2.9), false);
+  assert.equal(isRemovingSkip(3), true);
+  assert.equal(isRemovingSkip(15), true);
+  assert.equal(isRemovingSkip(29.9), true);
+  assert.equal(isRemovingSkip(30), false);
+  assert.equal(isRemovingSkip(200), false);
 });
 
-test('listening to the end, or picking the song again, resets its skips', () => {
-  let playsesh = playseshWith({ trackIds: ['a'] });
-  playsesh = recordSkip(playsesh, 'a', 3).playsesh;
-  playsesh = recordSkip(playsesh, 'a', 3).playsesh;
-  playsesh = recordCompleted(playsesh, 'a');
-  assert.equal(playsesh.skipCounts.a, undefined);
-
-  playsesh = recordSkip(playsesh, 'a', 3).playsesh;
-  playsesh = addPickedTrack(playsesh, 'a', MONDAY_NIGHT.toISOString());
-  assert.equal(playsesh.skipCounts.a, undefined);
-});
-
-test('skip limit 0 never takes songs out; songs not in the Playsesh are ignored', () => {
-  let playsesh = playseshWith({ trackIds: ['a'] });
-  for (let skip = 0; skip < 10; skip += 1) {
-    const result = recordSkip(playsesh, 'a', 0);
-    assert.equal(result.removed, false);
-    playsesh = result.playsesh;
-  }
-  assert.deepEqual(playsesh.trackIds, ['a']);
-
-  const unchanged = recordSkip(playsesh, 'zzz', 1);
-  assert.equal(unchanged.removed, false);
-  assert.equal(unchanged.playsesh, playsesh);
-});
-
-test('removeTrack takes the song and its skip count out', () => {
-  const playsesh = playseshWith({ trackIds: ['a', 'b'], skipCounts: { a: 1 } });
+test('removeTrack takes the song out', () => {
+  const playsesh = playseshWith({ trackIds: ['a', 'b'] });
   const result = removeTrack(playsesh, 'a');
   assert.deepEqual(result.trackIds, ['b']);
-  assert.deepEqual(result.skipCounts, {});
 });
 
 test('sortForList puts the most recently active first', () => {
@@ -112,17 +80,6 @@ test('sortForList puts the most recently active first', () => {
   const newer = playseshWith({ id: 'new', lastActiveAt: '2026-12-10T00:00:00.000Z' });
   const sorted = sortForList([older, newer]);
   assert.deepEqual(sorted.map((playsesh) => playsesh.id), ['new', 'old']);
-});
-
-test('readSkipLimit accepts whole numbers 0-20 only', () => {
-  assert.equal(readSkipLimit({ playseshSkipLimit: 3 }), 3);
-  assert.equal(readSkipLimit({ playseshSkipLimit: 0 }), 0);
-  assert.equal(readSkipLimit({ playseshSkipLimit: 21 }), null);
-  assert.equal(readSkipLimit({ playseshSkipLimit: -1 }), null);
-  assert.equal(readSkipLimit({ playseshSkipLimit: 2.5 }), null);
-  assert.equal(readSkipLimit({ playseshSkipLimit: '3' }), null);
-  assert.equal(readSkipLimit({}), null);
-  assert.equal(readSkipLimit(undefined), null);
 });
 
 test('describeDay: Today, Yesterday, then the date', () => {

@@ -1008,6 +1008,17 @@ Nothing.
   leaves the queue. A Playsesh whose last song is taken out is deleted.
 - Edge: a replay that runs past midnight with no new picks: the first pick after midnight starts a new Playsesh.
 
+### Changed the same day (owner's decisions, 2026-12-12)
+- **Every song that plays joins**, not only picks: songs that simply follow are added too, after 30 s (short songs:
+  when they end). Pick tracking (`startIsPick`, "Play next" picks) is gone from the player.
+- **The only removal rule:** Next pressed after 3 s and before 30 s of playback takes the song out of the **current**
+  Playsesh (and out of the queue when that Playsesh is playing). Next in the first 3 s (flipping through) or after
+  30 s changes nothing. `isRemovingSkip()` in playsesh-records.js.
+- **Skip counts and the desktop setting are removed:** Settings → "Playsesh (phone)", `playsesh_skip_limit`,
+  IPC `settings:set-playsesh-skip-limit`, manifest `phoneSettings`, `desktop/tests/playsesh-settings.test.js`.
+  Old records keep an unused `skipCounts` field; the phone's stored `playseshSkipLimit` setting is unused.
+- The rules and "What was built" below describe the first version.
+
 ### What was built
 - Desktop: `settings-service.js` `getPlayseshSkipLimit` / `setPlayseshSkipLimit` / `getPhoneSettings` (setting
   `playsesh_skip_limit`, default 3); IPC `settings:set-playsesh-skip-limit`, preload `setPlayseshSkipLimit`;

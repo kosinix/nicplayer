@@ -5,11 +5,10 @@
 // computer: the MP3 File becomes an object URL, which is revoked as soon as the
 // next song is loaded so the memory is freed.
 //
-// Playsesh (playsesh-records.js): the player tells the store which songs you
-// picked yourself (the song you tapped, and "Play next" songs), once they have
-// played for PICK_COUNTS_AFTER_SECONDS. Songs that simply follow are not picks.
-// While a Playsesh plays (playseshId is set), skips and songs heard to the end
-// are reported, so often-skipped songs leave it.
+// Playsesh (playsesh-records.js): every song that has played for
+// SONG_JOINS_AFTER_SECONDS (or to its end, if shorter) is added to the current
+// Playsesh, whether you tapped it or it simply followed. A song skipped with
+// Next a few seconds in (isRemovingSkip) is taken out of it again.
 //
 // Playing on with the screen locked: while the page is hidden, Chrome may
 // throttle or freeze it, and may refuse to START playback, as soon as nothing
@@ -22,7 +21,7 @@ import { PlayQueue } from './play-queue.js';
 import { readAudioFile } from './track-files.js';
 import { getArtworkForMediaSession } from './art-urls.js';
 import { formatArtist } from './format.js';
-import { PICK_COUNTS_AFTER_SECONDS } from './playsesh-records.js';
+import { isRemovingSkip, SONG_JOINS_AFTER_SECONDS } from './playsesh-records.js';
 
 const RESTART_INSTEAD_OF_PREVIOUS_AFTER_SECONDS = 3;
 const SEEK_STEP_SECONDS = 10;
@@ -44,10 +43,7 @@ export class Player extends EventTarget {
 
     // Playsesh bookkeeping (see the comment at the top).
     this.playseshId = null;            // the Playsesh being played, or null
-    this.nextLoadIsPick = false;       // the song about to load was tapped by the user
-    this.pendingPickIds = new Set();   // "Play next" songs: picks when they come up
-    this.currentIsPick = false;        // the loaded song was picked by the user
-    this.pickWasCounted = false;       // ...and has already been added to the Playsesh
+    this.songWasAdded = false;         // the loaded song has been added to the Playsesh
     // The load whose file is in the <audio> element. Until the new file is in,
     // audio.currentTime still belongs to the previous song and must not count.
     this.audioLoadNumber = 0;
@@ -64,7 +60,7 @@ export class Player extends EventTarget {
     this.audio.addEventListener('pause', () => this.handlePlayingStateChange());
     this.audio.addEventListener('ended', () => this.handleEnded());
     this.audio.addEventListener('timeupdate', () => {
-      this.countPickIfPlayedLongEnough();
+      this.addSongIfPlayedLongEnough();
       this.notify('time');
     });
     this.audio.addEventListener('loadedmetadata', () => this.updatePositionState());
@@ -107,27 +103,19 @@ export class Player extends EventTarget {
   // Commands (from buttons and the lock screen)
   // -------------------------------------------------------------------------
 
-  /**
-   * Plays `tracks` starting at tracks[startIndex].
-   * startIsPick: the user chose that song (tapped it), so it counts for the
-   * Playsesh. False for "Play" / "Shuffle" on a whole playlist.
-   */
-  async playList(tracks, startIndex, { startIsPick = true } = {}) {
+  /** Plays `tracks` starting at tracks[startIndex]. */
+  async playList(tracks, startIndex) {
     this.playseshId = null;
-    this.pendingPickIds.clear();
-    this.nextLoadIsPick = startIsPick;
     this.queue.setTracks(tracks, startIndex);
     await this.loadCurrentTrack({ autoplay: true });
   }
 
   /**
-   * Plays a Playsesh in the order its songs were picked, over and over
-   * (shuffle off, repeat all). Its songs are not new picks.
+   * Plays a Playsesh in the order its songs were added, over and over
+   * (shuffle off, repeat all).
    */
   async playPlaysesh(playseshId, tracks, startIndex) {
     this.playseshId = playseshId;
-    this.pendingPickIds.clear();
-    this.nextLoadIsPick = false;
     this.queue.setShuffle(false);
     this.queue.repeatMode = 'all';
     this.notify('state');
@@ -136,10 +124,9 @@ export class Player extends EventTarget {
     await this.loadCurrentTrack({ autoplay: true });
   }
 
-  /** "Play next": the song plays after the current one (and counts as picked). */
+  /** "Play next": the song plays after the current one. */
   playNext(track) {
     const wasEmpty = this.queue.isEmpty();
-    this.pendingPickIds.add(track.id);
     this.queue.insertNext(track);
     if (wasEmpty) {
       this.loadCurrentTrack({ autoplay: true });
@@ -168,11 +155,16 @@ export class Player extends EventTarget {
       wasSkipped = true;
       this.store.recordEvent(skippedTrack.id, 'skip').catch(() => {});
     }
+    let skipRemovesSong = false;
+    if (wasSkipped) {
+      skipRemovesSong = isRemovingSkip(this.secondsPlayedOfCurrentSong());
+    }
 
     const nextTrack = this.queue.moveToNext({ automatic: false });
 
-    if (wasSkipped && this.playseshId !== null) {
-      await this.reportPlayseshSkip(skippedTrack.id);
+    // Not awaited: the next song starts first (no gap with the screen locked).
+    if (skipRemovesSong) {
+      this.removeSkippedSongFromPlaysesh(skippedTrack.id);
     }
 
     if (nextTrack === null) {
@@ -183,13 +175,29 @@ export class Player extends EventTarget {
   }
 
   /**
-   * Tells the store a song of the playing Playsesh was skipped. When that took
-   * the song out of the Playsesh, it also leaves the queue, so it does not come
-   * back in the next round.
+   * How far the current song has played. 0 while its file is still loading:
+   * audio.currentTime then still belongs to the previous song.
    */
-  async reportPlayseshSkip(trackId) {
-    const wasRemoved = await this.store.recordPlayseshSkip(this.playseshId, trackId).catch(() => false);
-    if (!wasRemoved) {
+  secondsPlayedOfCurrentSong() {
+    const isNewFileLoaded = this.audioLoadNumber === this.loadCounter;
+    if (!isNewFileLoaded) {
+      return 0;
+    }
+    return this.audio.currentTime;
+  }
+
+  /**
+   * A song was skipped a few seconds in: it leaves the current Playsesh. When
+   * that is the Playsesh being played, it also leaves the queue, so it does not
+   * come back in the next round.
+   */
+  async removeSkippedSongFromPlaysesh(trackId) {
+    const removedFromId = await this.store.removeSkippedSongFromPlaysesh(trackId).catch(() => null);
+    if (removedFromId === null) {
+      return;
+    }
+    const isPlayingThatPlaysesh = this.playseshId === removedFromId;
+    if (!isPlayingThatPlaysesh) {
       return;
     }
     const current = this.current();
@@ -200,15 +208,13 @@ export class Player extends EventTarget {
       return;
     }
     this.queue.removeTrack(trackId);
+    this.preloadNextTrack();
     this.notify('track');
   }
 
-  /** Adds the current song to the Playsesh once a picked song has played long enough. */
-  countPickIfPlayedLongEnough({ endedNow = false } = {}) {
-    if (!this.currentIsPick) {
-      return;
-    }
-    if (this.pickWasCounted) {
+  /** Adds the current song to the Playsesh once it has played long enough. */
+  addSongIfPlayedLongEnough({ endedNow = false } = {}) {
+    if (this.songWasAdded) {
       return;
     }
     const isNewFileLoaded = this.audioLoadNumber === this.loadCounter;
@@ -220,12 +226,12 @@ export class Player extends EventTarget {
       return;
     }
     // Songs shorter than the threshold count when they end.
-    const hasPlayedLongEnough = this.audio.currentTime >= PICK_COUNTS_AFTER_SECONDS;
+    const hasPlayedLongEnough = this.audio.currentTime >= SONG_JOINS_AFTER_SECONDS;
     if (!hasPlayedLongEnough && !endedNow) {
       return;
     }
-    this.pickWasCounted = true;
-    this.store.addPickToPlaysesh(track.id).catch(() => {});
+    this.songWasAdded = true;
+    this.store.addPlayedSongToPlaysesh(track.id).catch(() => {});
   }
 
   async previous() {
@@ -324,18 +330,7 @@ export class Player extends EventTarget {
     const thisLoad = this.loadCounter;
     this.lastError = null;
 
-    // Was this song picked by the user? Decided once per load.
-    let isPick = false;
-    if (this.nextLoadIsPick) {
-      isPick = true;
-    }
-    if (this.pendingPickIds.has(track.id)) {
-      isPick = true;
-      this.pendingPickIds.delete(track.id);
-    }
-    this.nextLoadIsPick = false;
-    this.currentIsPick = isPick;
-    this.pickWasCounted = false;
+    this.songWasAdded = false;
 
     // A file read ahead of time is used at once, with no await before play():
     // with the screen locked, waiting here can leave the phone silent.
@@ -469,10 +464,7 @@ export class Player extends EventTarget {
     const finishedTrack = this.current();
     if (finishedTrack !== null) {
       this.store.recordEvent(finishedTrack.id, 'complete').catch(() => {});
-      this.countPickIfPlayedLongEnough({ endedNow: true });
-      if (this.playseshId !== null) {
-        this.store.recordPlayseshCompleted(this.playseshId, finishedTrack.id).catch(() => {});
-      }
+      this.addSongIfPlayedLongEnough({ endedNow: true });
     }
     const nextTrack = this.queue.moveToNext({ automatic: true });
     if (nextTrack === null) {

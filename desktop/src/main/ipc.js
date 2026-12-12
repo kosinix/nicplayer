@@ -37,7 +37,6 @@ export const IPC_CHANNELS = {
   getSettings: 'settings:get',
   chooseLibraryDirectory: 'settings:choose-library-directory',
   setMaxConcurrentJobs: 'settings:set-max-concurrent-jobs',
-  setPlayseshSkipLimit: 'settings:set-playsesh-skip-limit',
   getYtDlpVersion: 'ytdlp:version',
   updateYtDlp: 'ytdlp:update',
   // App updates (electron-updater)
@@ -223,10 +222,6 @@ export function registerIpcHandlers({
       downloadQueue.startWaitingJobs();
     }
     return result;
-  });
-
-  ipcMain.handle(IPC_CHANNELS.setPlayseshSkipLimit, (event, value) => {
-    return settingsService.setPlayseshSkipLimit(value);
   });
 
   ipcMain.handle(IPC_CHANNELS.getYtDlpVersion, () => {

@@ -40,15 +40,11 @@ import {
 } from './playlist-records.js';
 import { appendWithoutDuplicates, moveItem, removeAtIndex } from './playlist-order.js';
 import {
-  addPickedTrack,
-  DEFAULT_SKIP_LIMIT,
+  addPlayedTrack,
   describeDay,
   findCurrentPlaysesh,
   markStarted,
   newPlaysesh,
-  readSkipLimit,
-  recordCompleted,
-  recordSkip,
   removeTrack as removeTrackFromPlayseshRecord,
   sortForList,
   topArtists,
@@ -68,7 +64,6 @@ export class LibraryStore extends EventTarget {
     this.removeDeletedSongs = true;
     this.playseshes = [];
     this.currentPlayseshId = null;
-    this.playseshSkipLimit = DEFAULT_SKIP_LIMIT;
   }
 
   notifyChange() {
@@ -86,7 +81,6 @@ export class LibraryStore extends EventTarget {
     this.removeDeletedSongs = await getSetting('removeDeletedSongs', true);
     this.playseshes = await getAllPlayseshes();
     this.currentPlayseshId = await getSetting('currentPlayseshId', null);
-    this.playseshSkipLimit = await getSetting('playseshSkipLimit', DEFAULT_SKIP_LIMIT);
     this.notifyChange();
   }
 
@@ -180,14 +174,6 @@ export class LibraryStore extends EventTarget {
       const mergedPlaylists = mergeManifestPlaylists(this.playlists, manifest.playlists);
       this.playlists = mergedPlaylists;
       await replaceAllPlaylists(mergedPlaylists);
-    }
-
-    // Settings made on the computer for the phone. An older computer app sends
-    // none: the phone then keeps the value it has.
-    const skipLimit = readSkipLimit(manifest.phoneSettings);
-    if (skipLimit !== null) {
-      await setSetting('playseshSkipLimit', skipLimit);
-      this.playseshSkipLimit = skipLimit;
     }
 
     await setSetting('lastManifestAt', fetchedAt);
@@ -464,7 +450,7 @@ export class LibraryStore extends EventTarget {
   }
 
   // -------------------------------------------------------------------------
-  // Playsesh (automatic playlists of picked songs, phone only; see playsesh-records.js)
+  // Playsesh (automatic playlists of the songs you listen to, phone only; see playsesh-records.js)
   //
   // Times use the phone's own clock, not the computer's: "a new day" means the
   // day the person holding the phone sees.
@@ -483,7 +469,7 @@ export class LibraryStore extends EventTarget {
     return playsesh;
   }
 
-  /** The Playsesh picked songs go into now, or null when the next pick starts a new one. */
+  /** The Playsesh songs go into now, or null when the next song starts a new one. */
   currentPlaysesh() {
     return findCurrentPlaysesh(this.playseshes, this.currentPlayseshId, new Date());
   }
@@ -503,7 +489,7 @@ export class LibraryStore extends EventTarget {
   }
 
   async savePlaysesh(updatedPlaysesh) {
-    // Memory first, so a skip or pick that arrives during the write sees it.
+    // Memory first, so a skip or song that arrives during the write sees it.
     const exists = this.playseshes.some((playsesh) => playsesh.id === updatedPlaysesh.id);
     if (exists) {
       this.playseshes = this.playseshes.map((playsesh) => {
@@ -524,19 +510,19 @@ export class LibraryStore extends EventTarget {
     await setSetting('currentPlayseshId', playseshId);
   }
 
-  /** A song you picked yourself has played long enough: it joins today's Playsesh. */
-  async addPickToPlaysesh(trackId) {
+  /** A song has played long enough: it joins today's Playsesh. */
+  async addPlayedSongToPlaysesh(trackId) {
     const nowIso = new Date().toISOString();
     let playsesh = this.currentPlaysesh();
     if (playsesh === null) {
       playsesh = newPlaysesh({ id: crypto.randomUUID(), nowIso });
     }
-    const updatedPlaysesh = addPickedTrack(playsesh, trackId, nowIso);
+    const updatedPlaysesh = addPlayedTrack(playsesh, trackId, nowIso);
     await this.setCurrentPlayseshId(updatedPlaysesh.id);
     await this.savePlaysesh(updatedPlaysesh);
   }
 
-  /** Playing a Playsesh again: songs picked from now on are added to it. */
+  /** Playing a Playsesh again: songs heard from now on are added to it. */
   async startPlaysesh(playseshId) {
     const playsesh = this.getPlaysesh(playseshId);
     if (playsesh === null) {
@@ -546,36 +532,28 @@ export class LibraryStore extends EventTarget {
     await this.savePlaysesh(markStarted(playsesh, new Date().toISOString()));
   }
 
-  /** "Start new": the next song picked starts a new Playsesh, even today. */
+  /** "Start new": the next song heard starts a new Playsesh, even today. */
   async startNewPlaysesh() {
     await this.setCurrentPlayseshId(null);
     this.notifyChange();
   }
 
   /**
-   * A song was skipped while its Playsesh played. Returns true when the song
-   * was taken out (skipped playseshSkipLimit times in a row).
+   * A song was skipped a few seconds in (see isRemovingSkip): it leaves the
+   * current Playsesh. Returns the id of the Playsesh it left, or null when it
+   * was not in the current one.
    */
-  async recordPlayseshSkip(playseshId, trackId) {
-    const playsesh = this.getPlaysesh(playseshId);
+  async removeSkippedSongFromPlaysesh(trackId) {
+    const playsesh = this.currentPlaysesh();
     if (playsesh === null) {
-      return false;
+      return null;
     }
-    const result = recordSkip(playsesh, trackId, this.playseshSkipLimit);
-    await this.saveOrDeleteEmptyPlaysesh(result.playsesh);
-    return result.removed;
-  }
-
-  async recordPlayseshCompleted(playseshId, trackId) {
-    const playsesh = this.getPlaysesh(playseshId);
-    if (playsesh === null) {
-      return;
+    const isInPlaysesh = playsesh.trackIds.includes(trackId);
+    if (!isInPlaysesh) {
+      return null;
     }
-    const updatedPlaysesh = recordCompleted(playsesh, trackId);
-    if (updatedPlaysesh === playsesh) {
-      return;
-    }
-    await this.savePlaysesh(updatedPlaysesh);
+    await this.saveOrDeleteEmptyPlaysesh(removeTrackFromPlayseshRecord(playsesh, trackId));
+    return playsesh.id;
   }
 
   async removeTrackFromPlaysesh(playseshId, trackId) {

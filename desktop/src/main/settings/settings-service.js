@@ -8,12 +8,6 @@ import path from 'node:path';
 export const DEFAULT_MAX_CONCURRENT_JOBS = 3;
 export const MAX_ALLOWED_CONCURRENT_JOBS = 10;
 
-// Playsesh (phone): a song skipped this many times in a row while its Playsesh
-// plays is taken out of the Playsesh. 0 means songs are never taken out.
-// The phone receives the value in the manifest, so a change applies after its next sync.
-export const DEFAULT_PLAYSESH_SKIP_LIMIT = 3;
-export const MAX_PLAYSESH_SKIP_LIMIT = 20;
-
 /**
  * @param {object} dependencies
  * @param {object} dependencies.settingsRepository
@@ -34,19 +28,6 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
     return DEFAULT_MAX_CONCURRENT_JOBS;
   }
 
-  function getPlayseshSkipLimit() {
-    const storedValue = Number(settingsRepository.get('playsesh_skip_limit', DEFAULT_PLAYSESH_SKIP_LIMIT));
-    const isWholeNumber = Number.isInteger(storedValue);
-    if (!isWholeNumber) {
-      return DEFAULT_PLAYSESH_SKIP_LIMIT;
-    }
-    const isInRange = storedValue >= 0 && storedValue <= MAX_PLAYSESH_SKIP_LIMIT;
-    if (!isInRange) {
-      return DEFAULT_PLAYSESH_SKIP_LIMIT;
-    }
-    return storedValue;
-  }
-
   function getSettings() {
     return {
       ok: true,
@@ -54,8 +35,6 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
         libraryDirectory: getLibraryDirectory(),
         maxConcurrentJobs: getMaxConcurrentJobs(),
         maxAllowedConcurrentJobs: MAX_ALLOWED_CONCURRENT_JOBS,
-        playseshSkipLimit: getPlayseshSkipLimit(),
-        maxPlayseshSkipLimit: MAX_PLAYSESH_SKIP_LIMIT,
       },
     };
   }
@@ -101,34 +80,11 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
     return getSettings();
   }
 
-  function setPlayseshSkipLimit(value) {
-    const number = Number(value);
-    if (!Number.isInteger(number)) {
-      return { ok: false, error: 'The number of skips must be a whole number.' };
-    }
-    if (number < 0) {
-      return { ok: false, error: 'The number of skips cannot be negative. Use 0 to never take songs out.' };
-    }
-    if (number > MAX_PLAYSESH_SKIP_LIMIT) {
-      return { ok: false, error: `The number of skips can be at most ${MAX_PLAYSESH_SKIP_LIMIT}.` };
-    }
-    settingsRepository.set('playsesh_skip_limit', number);
-    return getSettings();
-  }
-
-  /** The settings the phone receives in the manifest (section "phoneSettings"). */
-  function getPhoneSettings() {
-    return { playseshSkipLimit: getPlayseshSkipLimit() };
-  }
-
   return {
     getLibraryDirectory,
     getMaxConcurrentJobs,
-    getPlayseshSkipLimit,
-    getPhoneSettings,
     getSettings,
     setLibraryDirectory,
     setMaxConcurrentJobs,
-    setPlayseshSkipLimit,
   };
 }
