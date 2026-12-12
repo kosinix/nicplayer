@@ -1,6 +1,6 @@
 // The Download screen (mockup "Desktop app: Download screen"):
-// URL box + options, the detected-video card with editable tags, the queue, and
-// a "Recently added" grid.
+// a tabbed panel (paste a YouTube link, or search YouTube) + options, the
+// detected-video card with editable tags, the queue, and a "Recently added" grid.
 
 import { createButton, createElement } from '../dom.js';
 import { formatDuration, formatTrackName, getArtUrl } from '../format.js';
@@ -8,6 +8,7 @@ import { createIcon } from '../icons.js';
 import { createTrackCard, markPlayingTrack } from '../track-components.js';
 
 const OPTIONS_STORAGE_KEY = 'nicplayer.downloadOptions';
+const TAB_STORAGE_KEY = 'nicplayer.downloadTab';
 const RECENTLY_ADDED_COUNT = 12;
 const ACTIVE_STATUSES = new Set(['waiting', 'downloading', 'converting']);
 
@@ -104,11 +105,80 @@ export function createDownloadView(context) {
 
   const formMessage = createElement('div', { className: 'message', attributes: { role: 'status' } });
 
-  const newDownloadPanel = createElement('section', { className: 'panel', attributes: { 'aria-label': 'New download' } }, [
-    createElement('label', { text: 'YouTube link', attributes: { for: 'url-input' } }),
+  const linkTabPanel = createElement('div', {
+    className: 'panel-tab-content',
+    attributes: { id: 'download-tab-link', role: 'tabpanel', 'aria-labelledby': 'download-tab-button-link' },
+  }, [
+    createElement('label', { className: 'visually-hidden', text: 'YouTube link', attributes: { for: 'url-input' } }),
     createElement('div', { className: 'url-row' }, [urlBox, formatLabel, formatSelect, downloadButton]),
-    optionRow,
     formMessage,
+  ]);
+
+  // -------------------------------------------------------------------------
+  // YouTube search tab
+  // -------------------------------------------------------------------------
+
+  const searchInput = createElement('input', {
+    attributes: {
+      id: 'search-input',
+      type: 'search',
+      placeholder: 'Type a song, artist or keywords',
+      spellcheck: 'false',
+      autocomplete: 'off',
+    },
+  });
+  const searchBox = createElement('div', { className: 'url-box' }, [createIcon('search', 18), searchInput]);
+  const searchButton = createButton(
+    { className: 'button button-primary button-large', onClick: runSearch },
+    [createIcon('search', 18), 'Search'],
+  );
+  const searchMessage = createElement('div', { className: 'message', attributes: { role: 'status' } });
+  const searchResultList = createElement('div', { className: 'search-results', attributes: { 'aria-label': 'Search results' } });
+
+  const searchTabPanel = createElement('div', {
+    className: 'panel-tab-content',
+    attributes: { id: 'download-tab-search', role: 'tabpanel', 'aria-labelledby': 'download-tab-button-search' },
+  }, [
+    createElement('label', { className: 'visually-hidden', text: 'Search YouTube', attributes: { for: 'search-input' } }),
+    createElement('div', { className: 'url-row' }, [searchBox, searchButton]),
+    searchMessage,
+    searchResultList,
+  ]);
+
+  // -------------------------------------------------------------------------
+  // Tabs
+  // -------------------------------------------------------------------------
+
+  const TAB_DEFINITIONS = [
+    { key: 'link', label: 'YouTube link', panel: linkTabPanel, focusTarget: urlInput },
+    { key: 'search', label: 'YouTube search', panel: searchTabPanel, focusTarget: searchInput },
+  ];
+  const tabButtonsByKey = new Map();
+  const tabList = createElement('div', { className: 'panel-tabs', attributes: { role: 'tablist', 'aria-label': 'How to find a video' } });
+  for (const tab of TAB_DEFINITIONS) {
+    const tabButton = createButton({
+      className: 'panel-tab',
+      text: tab.label,
+      onClick: () => {
+        selectTab(tab.key);
+        tab.focusTarget.focus();
+      },
+      attributes: {
+        id: `download-tab-button-${tab.key}`,
+        role: 'tab',
+        'aria-controls': tab.panel.id,
+      },
+    });
+    tabButton.addEventListener('keydown', handleTabKeydown);
+    tabButtonsByKey.set(tab.key, tabButton);
+    tabList.append(tabButton);
+  }
+
+  const newDownloadPanel = createElement('section', { className: 'panel', attributes: { 'aria-label': 'New download' } }, [
+    tabList,
+    linkTabPanel,
+    searchTabPanel,
+    optionRow,
   ]);
 
   // -------------------------------------------------------------------------
@@ -154,7 +224,7 @@ export function createDownloadView(context) {
   const jobList = createElement('div', { className: 'section' });
   const queueEmptyState = createElement('div', {
     className: 'empty-state',
-    text: 'No downloads yet. Paste a YouTube link above to start one.',
+    text: 'No downloads yet. Paste a YouTube link or search YouTube above to start one.',
   });
   const queueSection = createElement('section', { className: 'section', attributes: { 'aria-label': 'Queue' } }, [
     createElement('div', { className: 'section-header' }, [
@@ -207,10 +277,24 @@ export function createDownloadView(context) {
     formMessage.classList.toggle('error', isError);
   }
 
+  // The card belongs to the link tab: it shows only while that tab is open
+  // and there is fetched info for the link.
+  function updateVideoCardVisibility() {
+    if (activeTabKey !== 'link') {
+      videoCard.hidden = true;
+      return;
+    }
+    if (currentInfo === null) {
+      videoCard.hidden = true;
+      return;
+    }
+    videoCard.hidden = false;
+  }
+
   function hideVideoCard() {
-    videoCard.hidden = true;
     currentInfo = null;
     infoFetchedForText = null;
+    updateVideoCardVisibility();
   }
 
   async function fetchInfo() {
@@ -248,7 +332,7 @@ export function createDownloadView(context) {
       sourceText = `${sourceText} · ${durationText}`;
     }
     cardSource.textContent = sourceText;
-    videoCard.hidden = false;
+    updateVideoCardVisibility();
     showFormMessage('', false);
   }
 
@@ -314,10 +398,397 @@ export function createDownloadView(context) {
 
   /** Ctrl+V outside a text box (handled in app.js). */
   function handlePastedText(text) {
+    selectTab('link');
     urlInput.value = text.trim();
     urlInput.focus();
     fetchInfo();
   }
+
+  // -------------------------------------------------------------------------
+  // Tabs
+  // -------------------------------------------------------------------------
+
+  const DEFAULT_TAB_KEY = 'search';
+  let activeTabKey = DEFAULT_TAB_KEY;
+
+  function loadSavedTabKey() {
+    const savedKey = localStorage.getItem(TAB_STORAGE_KEY);
+    const isKnownKey = TAB_DEFINITIONS.some((tab) => tab.key === savedKey);
+    if (isKnownKey) {
+      return savedKey;
+    }
+    return DEFAULT_TAB_KEY;
+  }
+
+  function selectTab(tabKey) {
+    activeTabKey = tabKey;
+    localStorage.setItem(TAB_STORAGE_KEY, tabKey);
+    for (const tab of TAB_DEFINITIONS) {
+      const isSelected = tab.key === tabKey;
+      const tabButton = tabButtonsByKey.get(tab.key);
+      tabButton.setAttribute('aria-selected', String(isSelected));
+      // Only the selected tab is in the Tab order; arrow keys move between tabs.
+      if (isSelected) {
+        tabButton.tabIndex = 0;
+      } else {
+        tabButton.tabIndex = -1;
+      }
+      tab.panel.hidden = !isSelected;
+    }
+    updateVideoCardVisibility();
+  }
+
+  /** Left/Right (and Home/End) move between the tabs, as in the ARIA tabs pattern. */
+  function handleTabKeydown(event) {
+    const currentIndex = TAB_DEFINITIONS.findIndex((tab) => tab.key === activeTabKey);
+    let nextIndex = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % TAB_DEFINITIONS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + TAB_DEFINITIONS.length) % TAB_DEFINITIONS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = TAB_DEFINITIONS.length - 1;
+    }
+    if (nextIndex === null) {
+      return;
+    }
+    event.preventDefault();
+    const nextTab = TAB_DEFINITIONS[nextIndex];
+    selectTab(nextTab.key);
+    tabButtonsByKey.get(nextTab.key).focus();
+  }
+
+  // -------------------------------------------------------------------------
+  // YouTube search
+  // -------------------------------------------------------------------------
+
+  // Each search gets a number; answers to older searches are ignored.
+  let latestSearchNumber = 0;
+
+  function showSearchMessage(text, isError) {
+    searchMessage.textContent = text;
+    searchMessage.classList.toggle('error', isError);
+  }
+
+  async function runSearch() {
+    const query = searchInput.value.trim();
+    if (query === '') {
+      showSearchMessage('Type some words to search for.', true);
+      searchInput.focus();
+      return;
+    }
+
+    latestSearchNumber += 1;
+    const thisSearchNumber = latestSearchNumber;
+    stopPreview();
+    showSearchMessage(`Searching YouTube for "${query}"…`, false);
+    searchButton.disabled = true;
+
+    let result;
+    try {
+      result = await api.searchVideos(query);
+    } finally {
+      const isLatestSearch = thisSearchNumber === latestSearchNumber;
+      if (isLatestSearch) {
+        searchButton.disabled = false;
+      }
+    }
+
+    const isStale = thisSearchNumber !== latestSearchNumber;
+    if (isStale) {
+      return;
+    }
+    if (!result.ok) {
+      searchResultList.replaceChildren();
+      showSearchMessage(result.error, true);
+      return;
+    }
+    if (result.results.length === 0) {
+      searchResultList.replaceChildren();
+      showSearchMessage(`No results for "${query}".`, false);
+      return;
+    }
+
+    showSearchMessage('', false);
+    const rows = result.results.map((searchResult) => createSearchResultRow(searchResult));
+    searchResultList.replaceChildren(...rows);
+  }
+
+  function describeSearchResult(searchResult) {
+    const parts = [];
+    if (searchResult.channel !== '') {
+      parts.push(searchResult.channel);
+    }
+    if (searchResult.isLive) {
+      parts.push('Live stream');
+    } else {
+      const durationText = formatDuration(searchResult.durationSec);
+      if (durationText !== '') {
+        parts.push(durationText);
+      }
+    }
+    return parts.join(' · ');
+  }
+
+  function createSearchResultRow(searchResult) {
+    const thumbnail = createElement('img', {
+      className: 'search-result-thumbnail',
+      attributes: { alt: '', src: `https://i.ytimg.com/vi/${searchResult.videoId}/mqdefault.jpg` },
+    });
+    let titleText = searchResult.title;
+    if (titleText === '') {
+      titleText = searchResult.url;
+    }
+    const title = createElement('div', { className: 'job-title', text: titleText, attributes: { title: titleText } });
+    const detail = createElement('div', { className: 'job-detail', text: describeSearchResult(searchResult) });
+
+    // Preview: play the song from YouTube before downloading it.
+    const playButton = createButton(
+      { className: 'icon-button bordered', label: `Play ${titleText}` },
+      [createIcon('play', 18)],
+    );
+    const progressFill = createElement('div', { className: 'progress-fill' });
+    const progressTrack = createElement('div', {
+      className: 'progress-track preview-progress-track',
+      attributes: { title: 'Click to jump to a point in the song' },
+    }, [progressFill]);
+    const timeText = createElement('span', { className: 'preview-time' });
+    const previewRow = createElement('div', { className: 'preview-row' }, [progressTrack, timeText]);
+    previewRow.hidden = true;
+    const rowControls = { searchResult, titleText, playButton, previewRow, progressFill, timeText };
+
+    if (searchResult.isLive) {
+      playButton.disabled = true;
+      playButton.title = 'Live streams cannot be played here';
+    }
+    playButton.addEventListener('click', () => togglePreview(rowControls));
+    progressTrack.addEventListener('click', (event) => seekPreview(rowControls, event, progressTrack));
+
+    const rowDownloadButton = createButton(
+      { className: 'button', label: `Download ${titleText}` },
+      [createIcon('download', 18), 'Download'],
+    );
+    if (searchResult.isLive) {
+      rowDownloadButton.disabled = true;
+      rowDownloadButton.title = 'Live streams cannot be downloaded';
+    }
+    rowDownloadButton.addEventListener('click', () => downloadSearchResult(searchResult, rowDownloadButton));
+
+    return createElement('div', { className: 'job-row search-result' }, [
+      thumbnail,
+      createElement('div', { className: 'job-body' }, [title, detail, previewRow]),
+      createElement('div', { className: 'job-actions' }, [playButton, rowDownloadButton]),
+    ]);
+  }
+
+  async function downloadSearchResult(searchResult, rowDownloadButton) {
+    // No fetched info here: the title and artist are filled in from the video
+    // title after the download, following the "Split" option.
+    const enqueueOptions = {
+      splitArtistTitle: options.splitArtistTitle,
+      embedArt: options.embedArt,
+      cropArtToSquare: options.cropArtToSquare,
+      saveArtAsJpg: options.saveArtAsJpg,
+      title: '',
+      artist: '',
+    };
+
+    rowDownloadButton.disabled = true;
+    const result = await api.enqueueDownload(searchResult.url, enqueueOptions);
+    if (!result.ok) {
+      rowDownloadButton.disabled = false;
+      context.toast.error(result.error);
+      return;
+    }
+    rowDownloadButton.replaceChildren(createIcon('check', 18), 'Added');
+    rowDownloadButton.title = 'Added to the queue';
+  }
+
+  searchInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      runSearch();
+    }
+  });
+
+  // Clearing the search box (typing it empty, or its x button) clears the results.
+  searchInput.addEventListener('input', () => {
+    const isEmpty = searchInput.value.trim() === '';
+    if (isEmpty) {
+      clearSearchResults();
+    }
+  });
+
+  function clearSearchResults() {
+    // Ignore a search that may still be running.
+    latestSearchNumber += 1;
+    searchButton.disabled = false;
+    stopPreview();
+    searchResultList.replaceChildren();
+    showSearchMessage('', false);
+  }
+
+  // -------------------------------------------------------------------------
+  // Preview player for search results. Its own <audio> element, separate from
+  // the music player (which only plays songs in the library). The two never play
+  // at the same time.
+  // -------------------------------------------------------------------------
+
+  const previewAudio = new Audio();
+  previewAudio.preload = 'auto';
+  // The row whose song is loaded in previewAudio (or being loaded), or null.
+  let previewControls = null;
+  // Each stream-URL request gets a number; answers to older ones are ignored.
+  let latestPreviewNumber = 0;
+
+  function setPlayButtonIcon(controls, iconName, labelVerb) {
+    const label = `${labelVerb} ${controls.titleText}`;
+    controls.playButton.replaceChildren(createIcon(iconName, 18));
+    controls.playButton.setAttribute('aria-label', label);
+    controls.playButton.title = label;
+  }
+
+  function resetRowControls(controls) {
+    controls.playButton.disabled = false;
+    controls.playButton.classList.remove('is-loading');
+    setPlayButtonIcon(controls, 'play', 'Play');
+    controls.previewRow.hidden = true;
+    controls.progressFill.style.width = '0%';
+    controls.timeText.textContent = '';
+  }
+
+  function stopPreview() {
+    latestPreviewNumber += 1;
+    const controls = previewControls;
+    // Cleared first, so the 'error' event fired by removing the src is ignored.
+    previewControls = null;
+    previewAudio.pause();
+    previewAudio.removeAttribute('src');
+    previewAudio.load();
+    if (controls !== null) {
+      resetRowControls(controls);
+    }
+  }
+
+  function pauseMusicPlayer() {
+    if (player.isPlaying) {
+      player.togglePlayPause();
+    }
+  }
+
+  function startPreviewPlayback() {
+    pauseMusicPlayer();
+    previewAudio.play().catch((error) => {
+      // AbortError just means the source was replaced or removed meanwhile.
+      if (error.name === 'AbortError') {
+        return;
+      }
+      context.toast.error(`Could not play the preview: ${error.message}`);
+    });
+  }
+
+  async function togglePreview(controls) {
+    const isLoadedRow = previewControls === controls;
+    if (isLoadedRow) {
+      const isLoading = controls.playButton.classList.contains('is-loading');
+      if (isLoading) {
+        return;
+      }
+      if (previewAudio.paused) {
+        startPreviewPlayback();
+      } else {
+        previewAudio.pause();
+      }
+      return;
+    }
+
+    stopPreview();
+    previewControls = controls;
+    latestPreviewNumber += 1;
+    const thisPreviewNumber = latestPreviewNumber;
+
+    controls.playButton.classList.add('is-loading');
+    controls.previewRow.hidden = false;
+    controls.timeText.textContent = 'Loading…';
+
+    const result = await api.getPreviewStreamUrl(controls.searchResult.videoId);
+    const isStale = thisPreviewNumber !== latestPreviewNumber;
+    if (isStale) {
+      return;
+    }
+    controls.playButton.classList.remove('is-loading');
+    if (!result.ok) {
+      stopPreview();
+      context.toast.error(result.error);
+      return;
+    }
+
+    previewAudio.src = result.streamUrl;
+    startPreviewPlayback();
+  }
+
+  function seekPreview(controls, event, progressTrack) {
+    if (previewControls !== controls) {
+      return;
+    }
+    const duration = previewAudio.duration;
+    const isDurationKnown = Number.isFinite(duration) && duration > 0;
+    if (!isDurationKnown) {
+      return;
+    }
+    const trackBounds = progressTrack.getBoundingClientRect();
+    const clickOffset = event.clientX - trackBounds.left;
+    const fraction = Math.max(0, Math.min(1, clickOffset / trackBounds.width));
+    previewAudio.currentTime = fraction * duration;
+  }
+
+  function showPreviewProgress() {
+    if (previewControls === null) {
+      return;
+    }
+    const position = previewAudio.currentTime;
+    const duration = previewAudio.duration;
+    const isDurationKnown = Number.isFinite(duration) && duration > 0;
+    if (!isDurationKnown) {
+      return;
+    }
+    const percent = (position / duration) * 100;
+    previewControls.progressFill.style.width = `${percent}%`;
+    previewControls.timeText.textContent = `${formatDuration(position)} / ${formatDuration(duration)}`;
+  }
+
+  previewAudio.addEventListener('play', () => {
+    if (previewControls !== null) {
+      setPlayButtonIcon(previewControls, 'pause', 'Pause');
+    }
+  });
+  previewAudio.addEventListener('pause', () => {
+    if (previewControls !== null) {
+      setPlayButtonIcon(previewControls, 'play', 'Play');
+    }
+  });
+  previewAudio.addEventListener('timeupdate', showPreviewProgress);
+  previewAudio.addEventListener('durationchange', showPreviewProgress);
+  previewAudio.addEventListener('ended', () => {
+    // Back to the start, ready to play again.
+    previewAudio.currentTime = 0;
+    showPreviewProgress();
+  });
+  previewAudio.addEventListener('error', () => {
+    if (previewControls === null) {
+      return;
+    }
+    stopPreview();
+    context.toast.error('The preview stopped: YouTube did not send the audio. Try playing it again.');
+  });
+
+  // When the music player starts, the preview pauses.
+  player.addEventListener('statechange', () => {
+    if (player.isPlaying) {
+      previewAudio.pause();
+    }
+  });
 
   // -------------------------------------------------------------------------
   // Queue rendering. Rows are updated in place (progress arrives twice a second
@@ -623,6 +1094,7 @@ export function createDownloadView(context) {
   });
   player.addEventListener('trackchange', markCurrentTrack);
 
+  selectTab(loadSavedTabKey());
   loadJobs();
   loadMaxConcurrentJobs();
   renderQueueSummary();
@@ -632,6 +1104,10 @@ export function createDownloadView(context) {
     title: 'Download',
     onShow() {
       loadMaxConcurrentJobs();
+    },
+    onHide() {
+      // The preview's controls are on this screen: do not keep playing out of sight.
+      previewAudio.pause();
     },
     handlePastedText,
   };

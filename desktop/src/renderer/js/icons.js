@@ -63,6 +63,7 @@ const ICONS = {
     ],
   },
   close: { shapes: [['path', { d: 'M6 6l12 12M18 6 6 18' }]] },
+  check: { shapes: [['path', { d: 'm5 12 5 5L20 7' }]] },
   more: { filled: true, shapes: [['circle', { cx: 12, cy: 5, r: 1.8 }], ['circle', { cx: 12, cy: 12, r: 1.8 }], ['circle', { cx: 12, cy: 19, r: 1.8 }]] },
   list: { shapes: [['path', { d: 'M8 6h13M8 12h13M8 18h13' }], ['path', { d: 'M3 6h.01M3 12h.01M3 18h.01' }]] },
   grid: {

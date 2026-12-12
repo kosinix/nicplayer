@@ -7,12 +7,16 @@
 
 import { dialog, ipcMain, shell } from 'electron';
 import { fetchVideoInfo } from './ytdlp/fetch-info.js';
+import { searchVideos } from './ytdlp/search-videos.js';
+import { getAudioStreamUrl } from './ytdlp/stream-url.js';
 
 const RELEASES_PAGE_URL = 'https://github.com/kosinix/nicplayer/releases';
 
 export const IPC_CHANNELS = {
   // Download
   fetchInfo: 'info:fetch',
+  searchVideos: 'search:youtube',
+  getPreviewStreamUrl: 'search:stream-url',
   enqueueDownload: 'jobs:enqueue',
   cancelJob: 'jobs:cancel',
   retryJob: 'jobs:retry',
@@ -92,6 +96,20 @@ export function registerIpcHandlers({
     }
     const splitArtistTitle = options?.splitArtistTitle !== false;
     return fetchVideoInfo(url, { splitArtistTitle });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.searchVideos, async (event, query) => {
+    if (typeof query !== 'string') {
+      return { ok: false, error: 'The search must be text.' };
+    }
+    if (query.trim() === '') {
+      return { ok: false, error: 'Type some words to search for.' };
+    }
+    return searchVideos(query);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.getPreviewStreamUrl, async (event, videoId) => {
+    return getAudioStreamUrl(videoId);
   });
 
   ipcMain.handle(IPC_CHANNELS.enqueueDownload, (event, url, options) => {

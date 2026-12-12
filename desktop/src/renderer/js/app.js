@@ -41,11 +41,27 @@ const viewContainer = document.getElementById('view-container');
 const views = new Map();
 let activeViewName = null;
 
+/** Lets the view being left stop what only makes sense on screen (e.g. a preview). */
+function notifyViewHidden(nextViewName) {
+  if (activeViewName === nextViewName) {
+    return;
+  }
+  const previousView = views.get(activeViewName);
+  if (previousView === undefined) {
+    return;
+  }
+  if (typeof previousView.onHide !== 'function') {
+    return;
+  }
+  previousView.onHide();
+}
+
 function navigate(viewName) {
   const view = views.get(viewName);
   if (view === undefined) {
     return;
   }
+  notifyViewHidden(viewName);
   for (const [name, otherView] of views) {
     otherView.element.hidden = name !== viewName;
   }
