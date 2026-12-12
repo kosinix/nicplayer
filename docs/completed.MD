@@ -1292,3 +1292,11 @@ Nothing.
   `play()` still starts without an await in between (the screen-locked rule holds).
 - Test: `tests/pwa/player-preload.test.js` "loading a song tells the screens that the song changed" (failed
   before the fix). PWA suite 84/84. Not yet checked on the phone.
+
+## Phone: song times hidden under the seek bar (fixed 2026-12-12)
+
+- **Bug:** on Now playing, the elapsed time sat under the seek bar's thumb. `.now-playing` is a scrolling flex
+  column; with a long Up next list its content is taller than the screen, so the browser shrank the children to
+  fit. The 44px seek input collapsed to its 4px track, and its `-8px` bottom margin pulled the times up over it.
+- **Fix:** `.now-playing > * { flex-shrink: 0; }` in `pwa/css/app.css`. The screen now scrolls instead of
+  squeezing, so the times sit below the bar. Not yet checked on the phone.
