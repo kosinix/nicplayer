@@ -1242,9 +1242,31 @@ Nothing.
 - `desktop/tests/search-videos.test.js` (7 tests): entry mapping, live/upcoming, uploader fallback, non-video
   entries skipped, empty/missing entries, empty and too-long queries. Desktop suite 183/183.
 - A real search through `searchVideos` returned 10 results; a nonsense query returned an empty list.
-- Not yet looked at in the running app.
+- Looked at in the running app after the changes below.
+
+### Changed the same day (owner's requests, 2026-12-12)
+- **YouTube search is the default tab** (when no tab was remembered yet; the last tab used is still remembered).
+- **Clearing the search box clears the results** (typing it empty or its × button); a running search is ignored
+  and any preview stops.
+- **Search results can be played before downloading.** Each row has a play/pause button; the playing row shows a
+  progress bar (click to jump) and the time. It is its own `<audio>` element in `download-view.js`, separate from
+  the music player (which only plays library songs): starting a preview pauses the music player, starting the
+  music player pauses the preview; leaving the Download screen pauses it (new optional `onHide()` on views,
+  called by `navigate` in `app.js`). A new search stops it. Live/upcoming streams cannot be played.
+  - `desktop/src/main/ytdlp/stream-url.js`: `getAudioStreamUrl(videoId)` runs
+    `yt-dlp -f "bestaudio[ext=m4a]/bestaudio" --no-playlist --get-url <url>` and accepts only an
+    `https://*.googlevideo.com` URL; CSP `media-src` now also allows `https://*.googlevideo.com`.
+    IPC `search:stream-url`, preload `getPreviewStreamUrl(videoId)`.
+  - **Verified the hard way (yt-dlp 2026.12.06):** with Deno, yt-dlp uses the TV client, and its stream URL
+    answers **403 for the first 2–5 seconds** (the log shows "Detected a 26s ad skippable after 5s"), then 206.
+    Handing it to `<audio>` at once gives "Format error". `waitUntilStreamIsReady` probes `Range: bytes=0-0`
+    once a second (403 = not yet, up to 30 tries) before the UI gets the URL. A play takes about 5–8 s to start.
+- Tests: `desktop/tests/stream-url.test.js` (10 tests: URL checks, bad IDs, readiness probe with a fake fetch).
+  Desktop suite 193/193. Checked in the running app (Chrome DevTools Protocol): the search tab opens by default,
+  10 results, a preview plays with progress and time, clearing the box removes the results.
 
 ### Still to do (owner)
+- Listen to a preview; check that the music player and a preview never play together.
 - `npm start`: switch tabs (mouse and arrow keys), search, download a result → it appears in the queue and in
   Recently added with the artist/title split; restart → the last tab is still open; Ctrl+V a link on the search
   tab → switches to the link tab.

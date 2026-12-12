@@ -408,7 +408,8 @@ export function createDownloadView(context) {
   // Tabs
   // -------------------------------------------------------------------------
 
-  let activeTabKey = 'link';
+  const DEFAULT_TAB_KEY = 'search';
+  let activeTabKey = DEFAULT_TAB_KEY;
 
   function loadSavedTabKey() {
     const savedKey = localStorage.getItem(TAB_STORAGE_KEY);
@@ -416,7 +417,7 @@ export function createDownloadView(context) {
     if (isKnownKey) {
       return savedKey;
     }
-    return 'link';
+    return DEFAULT_TAB_KEY;
   }
 
   function selectTab(tabKey) {
@@ -481,6 +482,7 @@ export function createDownloadView(context) {
 
     latestSearchNumber += 1;
     const thisSearchNumber = latestSearchNumber;
+    stopPreview();
     showSearchMessage(`Searching YouTube for "${query}"…`, false);
     searchButton.disabled = true;
 
@@ -542,6 +544,28 @@ export function createDownloadView(context) {
     const title = createElement('div', { className: 'job-title', text: titleText, attributes: { title: titleText } });
     const detail = createElement('div', { className: 'job-detail', text: describeSearchResult(searchResult) });
 
+    // Preview: play the song from YouTube before downloading it.
+    const playButton = createButton(
+      { className: 'icon-button bordered', label: `Play ${titleText}` },
+      [createIcon('play', 18)],
+    );
+    const progressFill = createElement('div', { className: 'progress-fill' });
+    const progressTrack = createElement('div', {
+      className: 'progress-track preview-progress-track',
+      attributes: { title: 'Click to jump to a point in the song' },
+    }, [progressFill]);
+    const timeText = createElement('span', { className: 'preview-time' });
+    const previewRow = createElement('div', { className: 'preview-row' }, [progressTrack, timeText]);
+    previewRow.hidden = true;
+    const rowControls = { searchResult, titleText, playButton, previewRow, progressFill, timeText };
+
+    if (searchResult.isLive) {
+      playButton.disabled = true;
+      playButton.title = 'Live streams cannot be played here';
+    }
+    playButton.addEventListener('click', () => togglePreview(rowControls));
+    progressTrack.addEventListener('click', (event) => seekPreview(rowControls, event, progressTrack));
+
     const rowDownloadButton = createButton(
       { className: 'button', label: `Download ${titleText}` },
       [createIcon('download', 18), 'Download'],
@@ -554,8 +578,8 @@ export function createDownloadView(context) {
 
     return createElement('div', { className: 'job-row search-result' }, [
       thumbnail,
-      createElement('div', { className: 'job-body' }, [title, detail]),
-      createElement('div', { className: 'job-actions' }, [rowDownloadButton]),
+      createElement('div', { className: 'job-body' }, [title, detail, previewRow]),
+      createElement('div', { className: 'job-actions' }, [playButton, rowDownloadButton]),
     ]);
   }
 
@@ -585,6 +609,184 @@ export function createDownloadView(context) {
   searchInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       runSearch();
+    }
+  });
+
+  // Clearing the search box (typing it empty, or its x button) clears the results.
+  searchInput.addEventListener('input', () => {
+    const isEmpty = searchInput.value.trim() === '';
+    if (isEmpty) {
+      clearSearchResults();
+    }
+  });
+
+  function clearSearchResults() {
+    // Ignore a search that may still be running.
+    latestSearchNumber += 1;
+    searchButton.disabled = false;
+    stopPreview();
+    searchResultList.replaceChildren();
+    showSearchMessage('', false);
+  }
+
+  // -------------------------------------------------------------------------
+  // Preview player for search results. Its own <audio> element, separate from
+  // the music player (which only plays songs in the library). The two never play
+  // at the same time.
+  // -------------------------------------------------------------------------
+
+  const previewAudio = new Audio();
+  previewAudio.preload = 'auto';
+  // The row whose song is loaded in previewAudio (or being loaded), or null.
+  let previewControls = null;
+  // Each stream-URL request gets a number; answers to older ones are ignored.
+  let latestPreviewNumber = 0;
+
+  function setPlayButtonIcon(controls, iconName, labelVerb) {
+    const label = `${labelVerb} ${controls.titleText}`;
+    controls.playButton.replaceChildren(createIcon(iconName, 18));
+    controls.playButton.setAttribute('aria-label', label);
+    controls.playButton.title = label;
+  }
+
+  function resetRowControls(controls) {
+    controls.playButton.disabled = false;
+    controls.playButton.classList.remove('is-loading');
+    setPlayButtonIcon(controls, 'play', 'Play');
+    controls.previewRow.hidden = true;
+    controls.progressFill.style.width = '0%';
+    controls.timeText.textContent = '';
+  }
+
+  function stopPreview() {
+    latestPreviewNumber += 1;
+    const controls = previewControls;
+    // Cleared first, so the 'error' event fired by removing the src is ignored.
+    previewControls = null;
+    previewAudio.pause();
+    previewAudio.removeAttribute('src');
+    previewAudio.load();
+    if (controls !== null) {
+      resetRowControls(controls);
+    }
+  }
+
+  function pauseMusicPlayer() {
+    if (player.isPlaying) {
+      player.togglePlayPause();
+    }
+  }
+
+  function startPreviewPlayback() {
+    pauseMusicPlayer();
+    previewAudio.play().catch((error) => {
+      // AbortError just means the source was replaced or removed meanwhile.
+      if (error.name === 'AbortError') {
+        return;
+      }
+      context.toast.error(`Could not play the preview: ${error.message}`);
+    });
+  }
+
+  async function togglePreview(controls) {
+    const isLoadedRow = previewControls === controls;
+    if (isLoadedRow) {
+      const isLoading = controls.playButton.classList.contains('is-loading');
+      if (isLoading) {
+        return;
+      }
+      if (previewAudio.paused) {
+        startPreviewPlayback();
+      } else {
+        previewAudio.pause();
+      }
+      return;
+    }
+
+    stopPreview();
+    previewControls = controls;
+    latestPreviewNumber += 1;
+    const thisPreviewNumber = latestPreviewNumber;
+
+    controls.playButton.classList.add('is-loading');
+    controls.previewRow.hidden = false;
+    controls.timeText.textContent = 'Loading…';
+
+    const result = await api.getPreviewStreamUrl(controls.searchResult.videoId);
+    const isStale = thisPreviewNumber !== latestPreviewNumber;
+    if (isStale) {
+      return;
+    }
+    controls.playButton.classList.remove('is-loading');
+    if (!result.ok) {
+      stopPreview();
+      context.toast.error(result.error);
+      return;
+    }
+
+    previewAudio.src = result.streamUrl;
+    startPreviewPlayback();
+  }
+
+  function seekPreview(controls, event, progressTrack) {
+    if (previewControls !== controls) {
+      return;
+    }
+    const duration = previewAudio.duration;
+    const isDurationKnown = Number.isFinite(duration) && duration > 0;
+    if (!isDurationKnown) {
+      return;
+    }
+    const trackBounds = progressTrack.getBoundingClientRect();
+    const clickOffset = event.clientX - trackBounds.left;
+    const fraction = Math.max(0, Math.min(1, clickOffset / trackBounds.width));
+    previewAudio.currentTime = fraction * duration;
+  }
+
+  function showPreviewProgress() {
+    if (previewControls === null) {
+      return;
+    }
+    const position = previewAudio.currentTime;
+    const duration = previewAudio.duration;
+    const isDurationKnown = Number.isFinite(duration) && duration > 0;
+    if (!isDurationKnown) {
+      return;
+    }
+    const percent = (position / duration) * 100;
+    previewControls.progressFill.style.width = `${percent}%`;
+    previewControls.timeText.textContent = `${formatDuration(position)} / ${formatDuration(duration)}`;
+  }
+
+  previewAudio.addEventListener('play', () => {
+    if (previewControls !== null) {
+      setPlayButtonIcon(previewControls, 'pause', 'Pause');
+    }
+  });
+  previewAudio.addEventListener('pause', () => {
+    if (previewControls !== null) {
+      setPlayButtonIcon(previewControls, 'play', 'Play');
+    }
+  });
+  previewAudio.addEventListener('timeupdate', showPreviewProgress);
+  previewAudio.addEventListener('durationchange', showPreviewProgress);
+  previewAudio.addEventListener('ended', () => {
+    // Back to the start, ready to play again.
+    previewAudio.currentTime = 0;
+    showPreviewProgress();
+  });
+  previewAudio.addEventListener('error', () => {
+    if (previewControls === null) {
+      return;
+    }
+    stopPreview();
+    context.toast.error('The preview stopped: YouTube did not send the audio. Try playing it again.');
+  });
+
+  // When the music player starts, the preview pauses.
+  player.addEventListener('statechange', () => {
+    if (player.isPlaying) {
+      previewAudio.pause();
     }
   });
 
@@ -902,6 +1104,10 @@ export function createDownloadView(context) {
     title: 'Download',
     onShow() {
       loadMaxConcurrentJobs();
+    },
+    onHide() {
+      // The preview's controls are on this screen: do not keep playing out of sight.
+      previewAudio.pause();
     },
     handlePastedText,
   };

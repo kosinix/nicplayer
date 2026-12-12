@@ -592,6 +592,29 @@ a:hover,
   flex-shrink: 0;
 }
 
+/* Preview of a search result: progress bar (click to seek) and time. */
+.preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.preview-progress-track {
+  flex: 1;
+  cursor: pointer;
+}
+
+.preview-time {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.search-result .icon-button.is-loading {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .option-row {
   display: flex;
   flex-wrap: wrap;

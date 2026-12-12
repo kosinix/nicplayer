@@ -12,6 +12,7 @@ const CHANNELS = {
   // Download
   fetchInfo: 'info:fetch',
   searchVideos: 'search:youtube',
+  getPreviewStreamUrl: 'search:stream-url',
   enqueueDownload: 'jobs:enqueue',
   cancelJob: 'jobs:cancel',
   retryJob: 'jobs:retry',
@@ -81,6 +82,10 @@ const desktopApi = {
   /** Searches YouTube. Resolves to { ok, results: [{ videoId, url, title, channel, durationSec, isLive }] }. */
   searchVideos(query) {
     return ipcRenderer.invoke(CHANNELS.searchVideos, query);
+  },
+  /** The direct audio URL for previewing a search result. Resolves to { ok, streamUrl }. */
+  getPreviewStreamUrl(videoId) {
+    return ipcRenderer.invoke(CHANNELS.getPreviewStreamUrl, videoId);
   },
   /** options: { title, artist, splitArtistTitle, embedArt, cropArtToSquare, saveArtAsJpg } */
   enqueueDownload(url, options) {
