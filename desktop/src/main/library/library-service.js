@@ -31,7 +31,7 @@ function checkTagText(value, fieldName, { required }) {
  */
 export function createLibraryService({ tracksRepository, playlistsRepository, moveFileToTrash }) {
   // Track IDs whose tags are being written right now. Two edits of the same file
-  // at once would both write "<id>.mp3.partial", so the second one is refused.
+  // at once would both write "<id>.<ext>.partial", so the second one is refused.
   const tracksBeingEdited = new Set();
 
   async function updateTrackTags(trackId, tags) {
@@ -62,7 +62,7 @@ export function createLibraryService({ tracksRepository, playlistsRepository, mo
       return { ok: false, error: 'This track is already being saved. Try again in a moment.' };
     }
     if (!existsSync(track.filePath)) {
-      return { ok: false, error: `The MP3 file is missing: ${track.filePath}` };
+      return { ok: false, error: `The audio file is missing: ${track.filePath}` };
     }
 
     tracksBeingEdited.add(trackId);
@@ -96,7 +96,7 @@ export function createLibraryService({ tracksRepository, playlistsRepository, mo
 
   /**
    * Soft-deletes the track (the phone learns about it during sync), removes it
-   * from desktop playlists, and moves its MP3 and JPG to the Recycle Bin.
+   * from desktop playlists, and moves its audio file and JPG to the Recycle Bin.
    */
   async function deleteTrack(trackId) {
     const track = tracksRepository.findById(trackId);

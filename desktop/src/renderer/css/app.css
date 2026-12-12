@@ -525,11 +525,6 @@ a:hover,
   color: var(--text-muted);
 }
 
-.url-row .select-input {
-  min-height: 48px;
-  border-radius: var(--radius);
-}
-
 /* Tabs on the New download panel: "YouTube link" | "YouTube search". */
 .panel-tabs {
   display: flex;

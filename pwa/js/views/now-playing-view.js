@@ -76,7 +76,7 @@ export function createNowPlayingView({ player, store }) {
         repeatButton,
       ]),
       errorElement,
-      createElement('p', { className: 'now-source', text: 'Saved on this phone · MP3' }),
+      createElement('p', { className: 'now-source', text: 'Saved on this phone' }),
       upNextHeading,
       upNextList,
     ],

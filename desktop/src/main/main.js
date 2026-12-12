@@ -170,6 +170,7 @@ async function startApplication() {
     tracksRepository,
     getLibraryDirectory: settingsService.getLibraryDirectory,
     getMaxConcurrentJobs: settingsService.getMaxConcurrentJobs,
+    getDownloadFormat: settingsService.getDownloadFormat,
   });
 
   const libraryService = createLibraryService({

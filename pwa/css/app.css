@@ -45,6 +45,11 @@ body {
   font-size: 15px;
   font-feature-settings: 'cv11', 'tnum';
   -webkit-tap-highlight-color: transparent;
+  /* No pull-to-refresh: in Chrome on Android, a downward swipe at the top of a list
+     (or on the mini player / tabs) reloaded the whole app by accident, stopping the
+     song. Every scroll chain ends at the root, so "none" here switches it off everywhere.
+     The app has its own Sync button, so nothing is lost. */
+  overscroll-behavior-y: none;
 }
 
 [hidden] {
@@ -69,7 +74,8 @@ p {
 
 /* ---------- Layout: screen area, mini player, bottom tabs ---------- */
 
-/* Pinned to the viewport edges instead of `height: 100dvh`: after a pull-to-refresh,
+/* Pinned to the viewport edges instead of `height: 100dvh`: after a pull-to-refresh
+   (switched off now, see html/body, but a reload can still happen),
    Chrome on Android can report 100dvh taller than the visible screen in the installed
    app, which pushed the bottom tabs off the bottom edge until the app was reopened. */
 .app {

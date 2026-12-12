@@ -32,6 +32,16 @@ test('defaults: Music\\nicplayer and 3 downloads at once', () => {
   const settings = createService().getSettings().settings;
   assert.equal(settings.libraryDirectory, 'C:\\Music\\nicplayer');
   assert.equal(settings.maxConcurrentJobs, 3);
+  assert.equal(settings.downloadFormat, 'm4a');
+});
+
+test('download format accepts m4a or mp3 only', () => {
+  const service = createService();
+  assert.equal(service.setDownloadFormat('mp3').settings.downloadFormat, 'mp3');
+  assert.equal(service.getDownloadFormat(), 'mp3');
+  assert.match(service.setDownloadFormat('flac').error, /Unknown download format "flac"/);
+  assert.match(service.setDownloadFormat(3).error, /must be text/);
+  assert.equal(service.setDownloadFormat('m4a').settings.downloadFormat, 'm4a');
 });
 
 test('max concurrent jobs accepts 1-10 whole numbers only', () => {

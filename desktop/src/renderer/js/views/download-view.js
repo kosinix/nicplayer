@@ -3,7 +3,7 @@
 // detected-video card with editable tags, the queue, and a "Recently added" grid.
 
 import { createButton, createElement } from '../dom.js';
-import { formatDuration, formatTrackName, getArtUrl } from '../format.js';
+import { formatAudioType, formatDuration, formatJobAudioType, formatTrackName, getArtUrl } from '../format.js';
 import { createIcon } from '../icons.js';
 import { createTrackCard, markPlayingTrack } from '../track-components.js';
 
@@ -15,7 +15,7 @@ const ACTIVE_STATUSES = new Set(['waiting', 'downloading', 'converting']);
 const STATUS_LABELS = {
   waiting: 'Waiting',
   downloading: 'Downloading',
-  converting: 'Converting to MP3',
+  converting: 'Converting',
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
@@ -69,16 +69,6 @@ export function createDownloadView(context) {
   });
   const urlBox = createElement('div', { className: 'url-box' }, [createIcon('link', 18), urlInput]);
 
-  const formatSelect = createElement('select', { className: 'select-input', attributes: { id: 'format-select' } }, [
-    createElement('option', { text: 'MP3 · best quality', attributes: { value: 'mp3' } }),
-    createElement('option', { text: 'M4A · coming later', attributes: { value: 'm4a', disabled: '' } }),
-  ]);
-  const formatLabel = createElement('label', {
-    className: 'visually-hidden',
-    text: 'Format',
-    attributes: { for: 'format-select' },
-  });
-
   const downloadButton = createButton(
     { className: 'button button-primary button-large', onClick: enqueueDownload },
     [createIcon('download', 18), 'Download'],
@@ -110,7 +100,7 @@ export function createDownloadView(context) {
     attributes: { id: 'download-tab-link', role: 'tabpanel', 'aria-labelledby': 'download-tab-button-link' },
   }, [
     createElement('label', { className: 'visually-hidden', text: 'YouTube link', attributes: { for: 'url-input' } }),
-    createElement('div', { className: 'url-row' }, [urlBox, formatLabel, formatSelect, downloadButton]),
+    createElement('div', { className: 'url-row' }, [urlBox, downloadButton]),
     formMessage,
   ]);
 
@@ -824,6 +814,12 @@ export function createDownloadView(context) {
 
   function describeJobStatus(job) {
     const label = STATUS_LABELS[job.status] ?? job.status;
+    if (job.status === 'converting') {
+      if (formatJobAudioType(job) === 'MP3') {
+        return 'Converting to MP3';
+      }
+      return 'Saving as M4A';
+    }
     if (job.status === 'downloading') {
       return `${label} ${Math.round(job.progress)}%`;
     }
@@ -848,10 +844,13 @@ export function createDownloadView(context) {
       return parts.join(' · ');
     }
     if (job.status === 'converting') {
-      return 'ffmpeg: converting to MP3 · writing tags and album art';
+      if (formatJobAudioType(job) === 'MP3') {
+        return 'ffmpeg: converting to MP3 · writing tags and album art';
+      }
+      return 'Saving as M4A · writing tags and album art';
     }
     if (job.status === 'done') {
-      const parts = ['MP3'];
+      const parts = [formatJobAudioType(job)];
       if (job.options.embedArt === false) {
         parts.push('tags embedded');
       } else {
@@ -1063,7 +1062,7 @@ export function createDownloadView(context) {
     const cards = recentTracks.map((track, index) => {
       return createTrackCard(context, track, {
         onPlay: () => player.playList(recentTracks, index),
-        subtitle: `${track.artist === '' ? 'Unknown artist' : track.artist} · MP3`,
+        subtitle: `${track.artist === '' ? 'Unknown artist' : track.artist} · ${formatAudioType(track)}`,
       });
     });
     recentGrid.replaceChildren(...cards);

@@ -127,7 +127,7 @@ export function editTitleAndArtist(track) {
       artistInput = artistField.input;
       message = createElement('div', { className: 'message error' });
       const note = createElement('p', {
-        text: 'The new names are written into the MP3 file, so other players and your phone see them too.',
+        text: 'The new names are written into the song file, so other players and your phone see them too.',
       });
       form.append(titleField.label, artistField.label, note, message);
       setTimeout(() => titleInput.focus(), 0);

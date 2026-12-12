@@ -65,3 +65,15 @@ test('a stored path whose file name does not match the track is refused', () => 
   const track = makeTrack({ filePath: 'C:\\Windows\\win.ini' });
   assert.equal(resolveMediaFile(track, TRACK_ID, 'audio').status, 403);
 });
+
+test('resolves an M4A as audio/mp4', () => {
+  const track = makeTrack({ filePath: `C:\\Music\\nicplayer\\${TRACK_ID}.m4a` });
+  const audio = resolveMediaFile(track, TRACK_ID, 'audio');
+  assert.equal(audio.ok, true);
+  assert.equal(audio.contentType, 'audio/mp4');
+});
+
+test('an M4A named after another track is refused', () => {
+  const track = makeTrack({ filePath: 'C:\\Music\\nicplayer\\zzzzzzzzzzz.m4a' });
+  assert.equal(resolveMediaFile(track, TRACK_ID, 'audio').status, 403);
+});

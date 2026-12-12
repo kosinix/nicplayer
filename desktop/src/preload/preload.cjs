@@ -38,6 +38,7 @@ const CHANNELS = {
   chooseLibraryDirectory: 'settings:choose-library-directory',
   setMaxConcurrentJobs: 'settings:set-max-concurrent-jobs',
   setPlayseshSkipRemoves: 'settings:set-playsesh-skip-removes',
+  setDownloadFormat: 'settings:set-download-format',
   getYtDlpVersion: 'ytdlp:version',
   updateYtDlp: 'ytdlp:update',
   // App updates (electron-updater)
@@ -163,7 +164,7 @@ const desktopApi = {
 
   /**
    * Resolves to { ok, settings: { libraryDirectory, maxConcurrentJobs, maxAllowedConcurrentJobs,
-   * playseshSkipRemoves } }.
+   * playseshSkipRemoves, downloadFormat } }.
    */
   getSettings() {
     return ipcRenderer.invoke(CHANNELS.getSettings);
@@ -178,6 +179,10 @@ const desktopApi = {
   /** true: songs skipped 3-30 s in leave their Playsesh on the phone. Resolves like getSettings. */
   setPlayseshSkipRemoves(enabled) {
     return ipcRenderer.invoke(CHANNELS.setPlayseshSkipRemoves, enabled);
+  },
+  /** 'm4a' or 'mp3': the format new downloads are saved in. Resolves like getSettings. */
+  setDownloadFormat(format) {
+    return ipcRenderer.invoke(CHANNELS.setDownloadFormat, format);
   },
   getYtDlpVersion() {
     return ipcRenderer.invoke(CHANNELS.getYtDlpVersion);

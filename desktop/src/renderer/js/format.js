@@ -51,6 +51,26 @@ export function formatTrackName(track) {
   return `${track.artist} – ${track.title}`;
 }
 
+/**
+ * "M4A" or "MP3", from the extension of the track's file. Songs downloaded
+ * before the format setting existed are MP3; new ones follow Settings.
+ */
+export function formatAudioType(track) {
+  const lowerCasePath = String(track.filePath ?? '').toLowerCase();
+  if (lowerCasePath.endsWith('.m4a')) {
+    return 'M4A';
+  }
+  return 'MP3';
+}
+
+/** "M4A" or "MP3" for a download job (jobs added before the setting existed are MP3). */
+export function formatJobAudioType(job) {
+  if (job.options.audioFormat === 'm4a') {
+    return 'M4A';
+  }
+  return 'MP3';
+}
+
 // ---------------------------------------------------------------------------
 // Media URLs (served by the nicplayer-media:// protocol in the main process)
 // ---------------------------------------------------------------------------

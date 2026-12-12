@@ -1,4 +1,4 @@
-// The Settings screen: library folder, downloads at once, Playsesh (phone),
+// The Settings screen: library folder, download format, downloads at once, Playsesh (phone),
 // yt-dlp updates and app updates.
 
 import { describeAppUpdateStatus } from '../app-update-store.js';
@@ -18,7 +18,7 @@ export function createSettingsView(context) {
     createElement('div', { className: 'settings-row' }, [libraryPath, changeFolderButton]),
     createElement('p', {
       className: 'settings-help',
-      text: 'New downloads are saved here as <video id>.mp3 and <video id>.jpg. ' +
+      text: 'New downloads are saved here as <video id>.m4a (or .mp3) and <video id>.jpg. ' +
         'Songs you already downloaded stay where they are and keep playing.',
     }),
     folderMessage,
@@ -32,8 +32,25 @@ export function createSettingsView(context) {
   });
   const concurrencyMessage = createElement('div', { className: 'message' });
 
+  const formatSelect = createElement('select', { className: 'select-input', attributes: { id: 'download-format-select' } }, [
+    createElement('option', { text: 'M4A · original quality, no re-encode', attributes: { value: 'm4a' } }),
+    createElement('option', { text: 'MP3 · plays everywhere', attributes: { value: 'mp3' } }),
+  ]);
+  const formatMessage = createElement('div', { className: 'message' });
+
   const downloadsPanel = createElement('section', { className: 'panel', attributes: { 'aria-label': 'Downloads' } }, [
     createElement('h2', { text: 'Downloads' }),
+    createElement('div', { className: 'settings-row' }, [
+      createElement('label', { text: 'Download format', attributes: { for: 'download-format-select' } }),
+      formatSelect,
+    ]),
+    createElement('p', {
+      className: 'settings-help',
+      text: 'M4A keeps YouTube\'s audio exactly as it is, so it is smaller and loses nothing. ' +
+        'MP3 converts it, for old players and car stereos that cannot play M4A. ' +
+        'Songs you already downloaded keep their format.',
+    }),
+    formatMessage,
     createElement('div', { className: 'settings-row' }, [
       createElement('label', { text: 'Downloads at the same time', attributes: { for: 'concurrency-input' } }),
       concurrencyInput,
@@ -133,6 +150,7 @@ export function createSettingsView(context) {
     concurrencyInput.value = String(settings.maxConcurrentJobs);
     concurrencyInput.max = String(settings.maxAllowedConcurrentJobs);
     skipRemovesCheckbox.checked = settings.playseshSkipRemoves;
+    formatSelect.value = settings.downloadFormat;
   }
 
   async function loadSettings() {
@@ -165,6 +183,16 @@ export function createSettingsView(context) {
     }
     showSettings(result.settings);
     showMessage(concurrencyMessage, 'Saved.', false);
+  }
+
+  async function saveDownloadFormat() {
+    const result = await api.setDownloadFormat(formatSelect.value);
+    if (!result.ok) {
+      showMessage(formatMessage, result.error, true);
+      return;
+    }
+    showSettings(result.settings);
+    showMessage(formatMessage, 'Saved. New downloads use this format.', false);
   }
 
   async function saveSkipRemoves() {
@@ -272,6 +300,7 @@ export function createSettingsView(context) {
   autoUpdateCheckbox.addEventListener('change', saveAutoUpdate);
   concurrencyInput.addEventListener('change', saveConcurrency);
   skipRemovesCheckbox.addEventListener('change', saveSkipRemoves);
+  formatSelect.addEventListener('change', saveDownloadFormat);
 
   return {
     element,
