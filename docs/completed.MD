@@ -1017,6 +1017,11 @@ Nothing.
 - **Skip counts and the desktop setting are removed:** Settings → "Playsesh (phone)", `playsesh_skip_limit`,
   IPC `settings:set-playsesh-skip-limit`, manifest `phoneSettings`, `desktop/tests/playsesh-settings.test.js`.
   Old records keep an unused `skipCounts` field; the phone's stored `playseshSkipLimit` setting is unused.
+- **Then a desktop on/off switch for the 3–30 s rule** (default on): Settings → "Playsesh (phone)" → "Take out songs
+  skipped 3–30 seconds in". Setting `playsesh_skip_removes` (`getPlayseshSkipRemoves` / `setPlayseshSkipRemoves`),
+  IPC `settings:set-playsesh-skip-removes`, manifest `phoneSettings: { playseshSkipRemoves }` (read on the phone by
+  `readSkipRemoves`, kept in its setting `playseshSkipRemoves`). Applies on the phone after its next sync; an older
+  desktop app sends nothing and the phone keeps its value. Tests: `desktop/tests/playsesh-settings.test.js`.
 - The rules and "What was built" below describe the first version.
 
 ### What was built

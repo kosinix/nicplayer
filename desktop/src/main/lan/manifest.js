@@ -6,6 +6,7 @@
 //   tracks:    [{ id, title, artist, durationSec, sha256, size, updatedAt, deletedAt }],
 //   playlists: [{ id, name, origin, trackIds, updatedAt, deletedAt }],
 //   neighbors: { [trackId]: [{ id, score, reasons }] },
+//   phoneSettings: { playseshSkipRemoves }   settings made on the computer for the phone
 // }
 //
 // Deleted tracks and playlists are included (deletedAt is set), so the phone
@@ -43,9 +44,12 @@ function manifestPlaylist(playlist, playlistsRepository) {
   };
 }
 
+const NO_PHONE_SETTINGS = () => ({});
+
 export function buildManifest({
   tracksRepository,
   playlistsRepository,
+  getPhoneSettings = NO_PHONE_SETTINGS,
   now = () => new Date(),
 }) {
   const tracks = tracksRepository.listAll().map(manifestTrack);
@@ -60,5 +64,6 @@ export function buildManifest({
     playlists,
     // Radio data arrives in Phase 6.
     neighbors: {},
+    phoneSettings: getPhoneSettings(),
   };
 }

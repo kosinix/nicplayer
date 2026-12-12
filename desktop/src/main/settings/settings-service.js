@@ -8,6 +8,11 @@ import path from 'node:path';
 export const DEFAULT_MAX_CONCURRENT_JOBS = 3;
 export const MAX_ALLOWED_CONCURRENT_JOBS = 10;
 
+// Playsesh (phone): when on, a song skipped 3-30 seconds in is taken out of the
+// current Playsesh (pwa/js/playsesh-records.js isRemovingSkip). Default on.
+// The phone receives the value in the manifest, so a change applies after its next sync.
+const PLAYSESH_SKIP_REMOVES_SETTING = 'playsesh_skip_removes';
+
 /**
  * @param {object} dependencies
  * @param {object} dependencies.settingsRepository
@@ -28,6 +33,12 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
     return DEFAULT_MAX_CONCURRENT_JOBS;
   }
 
+  function getPlayseshSkipRemoves() {
+    const storedValue = settingsRepository.get(PLAYSESH_SKIP_REMOVES_SETTING, 'true');
+    const isOff = storedValue === 'false';
+    return !isOff;
+  }
+
   function getSettings() {
     return {
       ok: true,
@@ -35,6 +46,7 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
         libraryDirectory: getLibraryDirectory(),
         maxConcurrentJobs: getMaxConcurrentJobs(),
         maxAllowedConcurrentJobs: MAX_ALLOWED_CONCURRENT_JOBS,
+        playseshSkipRemoves: getPlayseshSkipRemoves(),
       },
     };
   }
@@ -80,11 +92,31 @@ export function createSettingsService({ settingsRepository, defaultLibraryDirect
     return getSettings();
   }
 
+  function setPlayseshSkipRemoves(enabled) {
+    if (typeof enabled !== 'boolean') {
+      return { ok: false, error: 'The Playsesh skip switch must be on or off.' };
+    }
+    let storedValue = 'false';
+    if (enabled) {
+      storedValue = 'true';
+    }
+    settingsRepository.set(PLAYSESH_SKIP_REMOVES_SETTING, storedValue);
+    return getSettings();
+  }
+
+  /** The settings the phone receives in the manifest (section "phoneSettings"). */
+  function getPhoneSettings() {
+    return { playseshSkipRemoves: getPlayseshSkipRemoves() };
+  }
+
   return {
     getLibraryDirectory,
     getMaxConcurrentJobs,
+    getPlayseshSkipRemoves,
+    getPhoneSettings,
     getSettings,
     setLibraryDirectory,
     setMaxConcurrentJobs,
+    setPlayseshSkipRemoves,
   };
 }

@@ -15,7 +15,8 @@
 //   but before SONG_JOINS_AFTER_SECONDS takes it out of the current Playsesh
 //   (you heard it and did not want it). This is the only way a song leaves on
 //   its own. A skip in the first seconds (flipping through songs) and a skip
-//   later on change nothing.
+//   later on change nothing. A desktop setting turns this rule off (manifest
+//   phoneSettings.playseshSkipRemoves, readSkipRemoves); it is on by default.
 //
 // No DOM and no database here, so the rules can be tested with node --test
 // (tests/pwa/playsesh-records.test.js). Every function returns new objects.
@@ -37,6 +38,24 @@ export function isRemovingSkip(secondsPlayed) {
     return false; // listened long enough: the song stays
   }
   return true;
+}
+
+/**
+ * The skip rule switch from the manifest's phoneSettings: true or false, or
+ * null when it is missing or not valid (an older computer app sends none).
+ */
+export function readSkipRemoves(phoneSettings) {
+  if (typeof phoneSettings !== 'object') {
+    return null;
+  }
+  if (phoneSettings === null) {
+    return null;
+  }
+  const value = phoneSettings.playseshSkipRemoves;
+  if (typeof value !== 'boolean') {
+    return null;
+  }
+  return value;
 }
 
 /** "2026-12-12" for the date as the phone's clock sees it (not UTC). */

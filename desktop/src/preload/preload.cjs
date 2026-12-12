@@ -35,6 +35,7 @@ const CHANNELS = {
   getSettings: 'settings:get',
   chooseLibraryDirectory: 'settings:choose-library-directory',
   setMaxConcurrentJobs: 'settings:set-max-concurrent-jobs',
+  setPlayseshSkipRemoves: 'settings:set-playsesh-skip-removes',
   getYtDlpVersion: 'ytdlp:version',
   updateYtDlp: 'ytdlp:update',
   // App updates (electron-updater)
@@ -151,7 +152,8 @@ const desktopApi = {
   // --- Settings and yt-dlp --------------------------------------------------
 
   /**
-   * Resolves to { ok, settings: { libraryDirectory, maxConcurrentJobs, maxAllowedConcurrentJobs } }.
+   * Resolves to { ok, settings: { libraryDirectory, maxConcurrentJobs, maxAllowedConcurrentJobs,
+   * playseshSkipRemoves } }.
    */
   getSettings() {
     return ipcRenderer.invoke(CHANNELS.getSettings);
@@ -162,6 +164,10 @@ const desktopApi = {
   },
   setMaxConcurrentJobs(value) {
     return ipcRenderer.invoke(CHANNELS.setMaxConcurrentJobs, value);
+  },
+  /** true: songs skipped 3-30 s in leave their Playsesh on the phone. Resolves like getSettings. */
+  setPlayseshSkipRemoves(enabled) {
+    return ipcRenderer.invoke(CHANNELS.setPlayseshSkipRemoves, enabled);
   },
   getYtDlpVersion() {
     return ipcRenderer.invoke(CHANNELS.getYtDlpVersion);

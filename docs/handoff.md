@@ -66,7 +66,7 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
 | Deleted songs | Setting "Remove songs deleted on the computer", default on; a song **playing** keeps its file until the next sync (Phase 5). |
 | Remove from phone | Sticks (`keepOffPhone`): Sync never re-downloads it; "On your computer only" list with Download (Phase 5). |
 | Phone playlists | IndexedDB `playlists` (database version 2), `changedOnPhone` until sent; manifest replaces the rest (Phase 5). |
-| Playsesh | Phone-only automatic playlists of the songs you listen to (tapped or auto-played, added after 30 s), one per calendar day, replayed in the order added; IndexedDB `playseshes` (database version 3, so Radio's neighbors store becomes version 4). A song skipped with Next at 3–30 s leaves the current Playsesh; nothing else takes songs out. The desktop skip-limit setting and manifest `phoneSettings` were removed (2026-12-12, completed.MD "Playsesh", "Changed the same day"). |
+| Playsesh | Phone-only automatic playlists of the songs you listen to (tapped or auto-played, added after 30 s), one per calendar day, replayed in the order added; IndexedDB `playseshes` (database version 3, so Radio's neighbors store becomes version 4). A song skipped with Next at 3–30 s leaves the current Playsesh; nothing else takes songs out. That rule has a desktop on/off switch (Settings → "Playsesh (phone)", setting `playsesh_skip_removes`, default on), sent as manifest `phoneSettings: { playseshSkipRemoves }`; the old skip-limit setting is gone (2026-12-12, completed.MD "Playsesh", "Changed the same day"). |
 
 ---
 

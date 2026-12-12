@@ -37,7 +37,6 @@ export function createPlaylistsView({ store, player, openPlaylist, openPlaysesh 
   });
   const playseshEmptyMessage = createElement('p', {
     className: 'muted',
-    text: 'Songs you listen to are collected here, one Playsesh per day. Skip a song a few seconds in to leave it out. Play one again to keep adding to it.',
   });
   const playseshSection = createElement('div', { attributes: { 'aria-label': 'Playsesh' } }, [
     createElement('div', { className: 'section-row' }, [createElement('h1', { text: 'Playsesh' }), startNewButton]),
@@ -45,6 +44,16 @@ export function createPlaylistsView({ store, player, openPlaylist, openPlaysesh 
     showAllButton,
     playseshEmptyMessage,
   ]);
+
+  /** The hint shown while there is no Playsesh yet; the skip rule can be off (desktop setting). */
+  function describePlayseshRules() {
+    let text = 'Songs you listen to are collected here, one Playsesh per day.';
+    if (store.playseshSkipRemoves) {
+      text += ' Skip a song a few seconds in to leave it out.';
+    }
+    text += ' Play one again to keep adding to it.';
+    return text;
+  }
 
   async function startNewPlaysesh() {
     await store.startNewPlaysesh();
@@ -89,6 +98,7 @@ export function createPlaylistsView({ store, player, openPlaylist, openPlaysesh 
     }
     playseshList.replaceChildren(...shownPlayseshes.map((playsesh) => createPlayseshRow(playsesh, currentPlaysesh)));
     playseshEmptyMessage.hidden = playseshes.length > 0;
+    playseshEmptyMessage.textContent = describePlayseshRules();
 
     const hasMoreThanShown = playseshes.length > PLAYSESH_ROWS_SHOWN_AT_FIRST;
     showAllButton.hidden = !hasMoreThanShown;

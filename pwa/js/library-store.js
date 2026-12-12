@@ -45,6 +45,7 @@ import {
   findCurrentPlaysesh,
   markStarted,
   newPlaysesh,
+  readSkipRemoves,
   removeTrack as removeTrackFromPlayseshRecord,
   sortForList,
   topArtists,
@@ -64,6 +65,8 @@ export class LibraryStore extends EventTarget {
     this.removeDeletedSongs = true;
     this.playseshes = [];
     this.currentPlayseshId = null;
+    // The desktop setting "Take out songs skipped 3-30 seconds in".
+    this.playseshSkipRemoves = true;
   }
 
   notifyChange() {
@@ -81,6 +84,7 @@ export class LibraryStore extends EventTarget {
     this.removeDeletedSongs = await getSetting('removeDeletedSongs', true);
     this.playseshes = await getAllPlayseshes();
     this.currentPlayseshId = await getSetting('currentPlayseshId', null);
+    this.playseshSkipRemoves = await getSetting('playseshSkipRemoves', true);
     this.notifyChange();
   }
 
@@ -174,6 +178,14 @@ export class LibraryStore extends EventTarget {
       const mergedPlaylists = mergeManifestPlaylists(this.playlists, manifest.playlists);
       this.playlists = mergedPlaylists;
       await replaceAllPlaylists(mergedPlaylists);
+    }
+
+    // Settings made on the computer for the phone. An older computer app sends
+    // none: the phone then keeps the value it has.
+    const skipRemoves = readSkipRemoves(manifest.phoneSettings);
+    if (skipRemoves !== null) {
+      await setSetting('playseshSkipRemoves', skipRemoves);
+      this.playseshSkipRemoves = skipRemoves;
     }
 
     await setSetting('lastManifestAt', fetchedAt);
@@ -541,9 +553,12 @@ export class LibraryStore extends EventTarget {
   /**
    * A song was skipped a few seconds in (see isRemovingSkip): it leaves the
    * current Playsesh. Returns the id of the Playsesh it left, or null when it
-   * was not in the current one.
+   * was not in the current one or the rule is turned off on the computer.
    */
   async removeSkippedSongFromPlaysesh(trackId) {
+    if (!this.playseshSkipRemoves) {
+      return null;
+    }
     const playsesh = this.currentPlaysesh();
     if (playsesh === null) {
       return null;

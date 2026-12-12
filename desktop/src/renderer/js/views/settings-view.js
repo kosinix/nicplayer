@@ -1,5 +1,5 @@
-// The Settings screen: library folder, downloads at once, yt-dlp updates and
-// app updates.
+// The Settings screen: library folder, downloads at once, Playsesh (phone),
+// yt-dlp updates and app updates.
 
 import { describeAppUpdateStatus } from '../app-update-store.js';
 import { createButton, createElement } from '../dom.js';
@@ -43,6 +43,28 @@ export function createSettingsView(context) {
       text: 'More parallel downloads finish a batch sooner but use more bandwidth and CPU (each one runs ffmpeg).',
     }),
     concurrencyMessage,
+  ]);
+
+  // --- Playsesh (phone) -------------------------------------------------------
+
+  const skipRemovesCheckbox = createElement('input', {
+    attributes: { type: 'checkbox', id: 'playsesh-skip-removes-checkbox' },
+  });
+  const skipRemovesMessage = createElement('div', { className: 'message' });
+
+  const playseshPanel = createElement('section', { className: 'panel', attributes: { 'aria-label': 'Playsesh' } }, [
+    createElement('h2', { text: 'Playsesh (phone)' }),
+    createElement('label', { className: 'checkbox-label' }, [
+      skipRemovesCheckbox,
+      'Take out songs skipped 3–30 seconds in',
+    ]),
+    createElement('p', {
+      className: 'settings-help',
+      text: 'On: when you press Next on the phone after a song has played 3 seconds but before 30 seconds, ' +
+        'the song leaves the current Playsesh. Off: songs stay; you can still remove them by hand. ' +
+        'The phone uses the new choice after its next sync.',
+    }),
+    skipRemovesMessage,
   ]);
 
   // --- yt-dlp ----------------------------------------------------------------
@@ -94,6 +116,7 @@ export function createSettingsView(context) {
     createElement('div', { className: 'view-header' }, [createElement('h1', { text: 'Settings' })]),
     libraryPanel,
     downloadsPanel,
+    playseshPanel,
     ytDlpPanel,
     appUpdatePanel,
   ]);
@@ -109,6 +132,7 @@ export function createSettingsView(context) {
     libraryPath.textContent = settings.libraryDirectory;
     concurrencyInput.value = String(settings.maxConcurrentJobs);
     concurrencyInput.max = String(settings.maxAllowedConcurrentJobs);
+    skipRemovesCheckbox.checked = settings.playseshSkipRemoves;
   }
 
   async function loadSettings() {
@@ -141,6 +165,16 @@ export function createSettingsView(context) {
     }
     showSettings(result.settings);
     showMessage(concurrencyMessage, 'Saved.', false);
+  }
+
+  async function saveSkipRemoves() {
+    const result = await api.setPlayseshSkipRemoves(skipRemovesCheckbox.checked);
+    if (!result.ok) {
+      showMessage(skipRemovesMessage, result.error, true);
+      return;
+    }
+    showSettings(result.settings);
+    showMessage(skipRemovesMessage, 'Saved. Sync the phone to use it there.', false);
   }
 
   async function loadYtDlpVersion() {
@@ -237,6 +271,7 @@ export function createSettingsView(context) {
   appUpdates.addEventListener('change', showAppUpdateStatus);
   autoUpdateCheckbox.addEventListener('change', saveAutoUpdate);
   concurrencyInput.addEventListener('change', saveConcurrency);
+  skipRemovesCheckbox.addEventListener('change', saveSkipRemoves);
 
   return {
     element,

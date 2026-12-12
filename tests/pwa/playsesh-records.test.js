@@ -9,6 +9,7 @@ import {
   localDayKey,
   markStarted,
   newPlaysesh,
+  readSkipRemoves,
   removeTrack,
   sortForList,
   topArtists,
@@ -67,6 +68,16 @@ test('a skip removes the song only between 3 and 30 seconds in', () => {
   assert.equal(isRemovingSkip(29.9), true);
   assert.equal(isRemovingSkip(30), false);
   assert.equal(isRemovingSkip(200), false);
+});
+
+test('readSkipRemoves accepts true or false only', () => {
+  assert.equal(readSkipRemoves({ playseshSkipRemoves: true }), true);
+  assert.equal(readSkipRemoves({ playseshSkipRemoves: false }), false);
+  assert.equal(readSkipRemoves({ playseshSkipRemoves: 'false' }), null);
+  assert.equal(readSkipRemoves({ playseshSkipRemoves: 0 }), null);
+  assert.equal(readSkipRemoves({}), null);
+  assert.equal(readSkipRemoves(null), null);
+  assert.equal(readSkipRemoves(undefined), null);
 });
 
 test('removeTrack takes the song out', () => {
