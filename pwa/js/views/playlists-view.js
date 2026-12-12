@@ -1,11 +1,16 @@
 // Playlists tab (mockup "Phone: Playlists", without the radio row until Phase 6):
-// every playlist with its song count and where it was made, and "New playlist".
-// Tap a playlist to open it (playlist-view.js).
+// first the Playsesh section (automatic playlists of the songs you picked, most
+// recent first, with "Start new"), then every playlist with its song count and
+// where it was made, and "New playlist".
+// Tap a playlist to open it (playlist-view.js), a Playsesh to open it (playsesh-view.js).
 
 import { createButton, createElement } from '../dom.js';
 import { createIcon } from '../icons.js';
 import { describeOrigin } from '../playlist-records.js';
-import { openTextDialog } from '../ui-parts.js';
+import { openTextDialog, showToast } from '../ui-parts.js';
+
+// The Playsesh section shows this many until "Show all" is tapped.
+const PLAYSESH_ROWS_SHOWN_AT_FIRST = 3;
 
 function songCountText(count) {
   if (count === 1) {
@@ -14,7 +19,88 @@ function songCountText(count) {
   return `${count} songs`;
 }
 
-export function createPlaylistsView({ store, openPlaylist }) {
+export function createPlaylistsView({ store, player, openPlaylist, openPlaysesh }) {
+  // --- Playsesh section -----------------------------------------------------
+
+  let showAllPlayseshes = false;
+  const startNewButton = createButton(
+    { className: 'button button-small', onClick: startNewPlaysesh },
+    [createIcon('plus', 16), createElement('span', { text: 'Start new' })],
+  );
+  const playseshList = createElement('ol', { className: 'track-list' });
+  const showAllButton = createButton({
+    className: 'link-button',
+    onClick: () => {
+      showAllPlayseshes = !showAllPlayseshes;
+      render();
+    },
+  });
+  const playseshEmptyMessage = createElement('p', {
+    className: 'muted',
+    text: 'Songs you pick yourself are collected here, one Playsesh per day. Play one again to keep adding to it.',
+  });
+  const playseshSection = createElement('div', { attributes: { 'aria-label': 'Playsesh' } }, [
+    createElement('div', { className: 'section-row' }, [createElement('h1', { text: 'Playsesh' }), startNewButton]),
+    playseshList,
+    showAllButton,
+    playseshEmptyMessage,
+  ]);
+
+  async function startNewPlaysesh() {
+    await store.startNewPlaysesh();
+    showToast('The next song you pick starts a new Playsesh.');
+  }
+
+  function createPlayseshRow(playsesh, currentPlaysesh) {
+    const description = store.describePlaysesh(playsesh);
+    const detailParts = [songCountText(playsesh.trackIds.length)];
+    if (description.artists !== '') {
+      detailParts.push(description.artists);
+    }
+    let title = description.title;
+    const isPlaying = player.playseshId === playsesh.id;
+    const isCurrent = currentPlaysesh !== null && currentPlaysesh.id === playsesh.id;
+    if (isPlaying) {
+      title += ' · playing';
+    } else if (isCurrent) {
+      title += ' · adding picks';
+    }
+
+    const button = createElement(
+      'button',
+      { className: 'track-main', attributes: { type: 'button' }, onClick: () => openPlaysesh(playsesh.id) },
+      [
+        createElement('div', { className: 'artwork artwork-small' }, [createIcon('history', 22)]),
+        createElement('div', { className: 'track-text' }, [
+          createElement('div', { className: 'track-title', text: title }),
+          createElement('div', { className: 'track-subtitle', text: detailParts.join(' · ') }),
+        ]),
+      ],
+    );
+    return createElement('li', { className: 'track-row' }, [button]);
+  }
+
+  function renderPlayseshes() {
+    const playseshes = store.playseshList();
+    const currentPlaysesh = store.currentPlaysesh();
+    let shownPlayseshes = playseshes;
+    if (!showAllPlayseshes) {
+      shownPlayseshes = playseshes.slice(0, PLAYSESH_ROWS_SHOWN_AT_FIRST);
+    }
+    playseshList.replaceChildren(...shownPlayseshes.map((playsesh) => createPlayseshRow(playsesh, currentPlaysesh)));
+    playseshEmptyMessage.hidden = playseshes.length > 0;
+
+    const hasMoreThanShown = playseshes.length > PLAYSESH_ROWS_SHOWN_AT_FIRST;
+    showAllButton.hidden = !hasMoreThanShown;
+    if (showAllPlayseshes) {
+      showAllButton.textContent = 'Show fewer';
+    } else {
+      showAllButton.textContent = `Show all (${playseshes.length})`;
+    }
+  }
+
+  // --- Playlists section ----------------------------------------------------
+
   const newButton = createButton(
     { className: 'button button-small', onClick: askForNewPlaylist },
     [createIcon('plus', 16), createElement('span', { text: 'New playlist' })],
@@ -29,7 +115,8 @@ export function createPlaylistsView({ store, openPlaylist }) {
   ]);
 
   const element = createElement('section', { className: 'screen', attributes: { 'aria-label': 'Playlists' } }, [
-    createElement('div', { className: 'section-row' }, [createElement('h1', { text: 'Playlists' }), newButton]),
+    playseshSection,
+    createElement('div', { className: 'section-row playlists-heading' }, [createElement('h1', { text: 'Playlists' }), newButton]),
     list,
     emptyMessage,
   ]);
@@ -81,6 +168,7 @@ export function createPlaylistsView({ store, openPlaylist }) {
   }
 
   function render() {
+    renderPlayseshes();
     // Liked Songs first (only when some song is liked), then the ordinary playlists.
     const playlists = store.playlistsForPlaylistsTab();
     list.replaceChildren(...playlists.map(createRow));
@@ -88,6 +176,12 @@ export function createPlaylistsView({ store, openPlaylist }) {
   }
 
   store.addEventListener('change', render);
+  // "· playing" follows the player.
+  player.addEventListener('change', (event) => {
+    if (event.detail.kind === 'track') {
+      render();
+    }
+  });
 
   return { element, onShow: render };
 }

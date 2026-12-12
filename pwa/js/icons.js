@@ -79,6 +79,8 @@ const ICONS = {
   // PWA only (not in the desktop's copy): the playlist screen's back button.
   back: { shapes: [['path', { d: 'm15 6-6 6 6 6' }]] },
   check: { shapes: [['path', { d: 'm5 12 5 5 9-10' }]] },
+  // A clock with a turning arrow: Playsesh (your listening history).
+  history: { shapes: [['path', { d: 'M3 12a9 9 0 1 0 3-6.7L3 8' }], ['path', { d: 'M3 3v5h5' }], ['path', { d: 'M12 7v5l3 2' }]] },
   retry: { shapes: [['path', { d: 'M3 12a9 9 0 1 0 3-6.7L3 8' }], ['path', { d: 'M3 3v5h5' }]] },
 };
 

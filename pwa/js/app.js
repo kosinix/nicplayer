@@ -13,6 +13,7 @@ import { addressWithoutPairingQuery, readPairingLink } from './pairing-link.js';
 import { createLibraryView } from './views/library-view.js';
 import { createPlaylistsView } from './views/playlists-view.js';
 import { createPlaylistView } from './views/playlist-view.js';
+import { createPlayseshView } from './views/playsesh-view.js';
 import { createSyncView } from './views/sync-view.js';
 import { createPairingView, createPermissionHelpView, createWelcomeView } from './views/pairing-views.js';
 import { createMiniPlayer } from './views/mini-player.js';
@@ -27,6 +28,7 @@ const TABS = [
 // Screens that belong to a tab without being one (the tab stays shown and selected).
 const TAB_OF_SCREEN = {
   playlist: 'playlists',
+  playsesh: 'playlists',
 };
 
 /** The tab a screen belongs to, or null for screens without the tab bar. */
@@ -183,6 +185,12 @@ async function start() {
     navigate('playlist');
   }
 
+  const playseshView = createPlayseshView({ store, player, navigate, openPlaylist });
+  function openPlaysesh(playseshId) {
+    playseshView.setPlaysesh(playseshId);
+    navigate('playsesh');
+  }
+
   // syncView is created just below; startSync is only called later, from a tap.
   let syncView = null;
   function startSync() {
@@ -190,7 +198,7 @@ async function start() {
     syncView.syncNow();
   }
 
-  const context = { store, sync, player, navigate, openPlaylist, startSync, updater };
+  const context = { store, sync, player, navigate, openPlaylist, openPlaysesh, startSync, updater };
   syncView = createSyncView(context);
   const pairingView = createPairingView({
     ...context,
@@ -205,6 +213,7 @@ async function start() {
   screens.set('library', createLibraryView(context));
   screens.set('playlists', createPlaylistsView(context));
   screens.set('playlist', playlistView);
+  screens.set('playsesh', playseshView);
   screens.set('sync', syncView);
   screens.set('permission-help', createPermissionHelpView({ navigate: navigateBack }));
 

@@ -982,3 +982,58 @@ tests/pwa/about-page.test.js      NEW (4 tests): runs the real sw.js in node:vm 
 - Real update test: release 0.2.1 (install it by hand once, since 0.2.0 has no updater), then release and publish
   0.2.2 and check: badge appears, Restart installs and reopens 0.2.2 with the library and pairing intact; quitting
   instead also installs; with "Update automatically" off nothing happens until the buttons are used.
+
+## Playsesh: automatic playlists of picked songs (built 2026-12-12; real-phone check pending)
+
+### Installed
+Nothing.
+
+### Owner's decisions (2026-12-12)
+- Name **Playsesh**, shown as a section above Playlists in the phone's Playlists tab.
+- A new Playsesh starts on the **next calendar day** (the phone's clock), not after a gap of N hours.
+- A Playsesh plays in the **order the songs were first picked**.
+- A song **skipped 3 times** while its Playsesh plays is taken out. The number is a **desktop setting**
+  (Settings → "Playsesh (phone)", 0-20, 0 = never), sent to the phone in the manifest: it applies after the next sync.
+- **Phone only** for now: Playseshes are never sent to the computer.
+
+### Rules as built (pwa/js/playsesh-records.js has them in one place)
+- A **pick** is a song the user chose: tapped in the Library, tapped in a playlist (not Play / Shuffle on the whole
+  playlist), or "Play next". It is added once it has played 30 s (short songs: when they end). Songs that simply
+  follow are not picks. Each song is in a Playsesh once, in first-pick order; picking it again resets its skips.
+- Picks go into the **current** Playsesh: the one last added to or started, as long as that happened today.
+  Otherwise the pick starts a new one. Playing a Playsesh (any day) makes it current, so picks made while replaying
+  it are added to it. "Start new" makes the next pick start a new Playsesh on the same day.
+- Playing a Playsesh turns shuffle off and repeat to "all". Skips (Next before the end, also from the lock screen)
+  count only while that Playsesh plays; listening to the end resets the song's count. A song taken out also
+  leaves the queue. A Playsesh whose last song is taken out is deleted.
+- Edge: a replay that runs past midnight with no new picks: the first pick after midnight starts a new Playsesh.
+
+### What was built
+- Desktop: `settings-service.js` `getPlayseshSkipLimit` / `setPlayseshSkipLimit` / `getPhoneSettings` (setting
+  `playsesh_skip_limit`, default 3); IPC `settings:set-playsesh-skip-limit`, preload `setPlayseshSkipLimit`;
+  manifest field `phoneSettings: { playseshSkipLimit }` (`buildManifest({ getPhoneSettings })`, lan-server option
+  `getPhoneSettings`); Settings screen panel "Playsesh (phone)".
+- Phone: IndexedDB **version 3** adds store `playseshes` (record `{ id, createdAt, lastActiveAt, trackIds,
+  skipCounts }`) and settings `currentPlayseshId`, `playseshSkipLimit`. `LibraryStore`: `playseshList`,
+  `currentPlaysesh`, `addPickToPlaysesh`, `startPlaysesh`, `startNewPlaysesh`, `recordPlayseshSkip`,
+  `recordPlayseshCompleted`, `removeTrackFromPlaysesh`, `deletePlaysesh`, `keepPlayseshAsPlaylist`; pairing with a
+  different computer clears Playseshes. `Player`: `playList(tracks, index, { startIsPick })`, `playPlaysesh`,
+  pick tracking (`countPickIfPlayedLongEnough`, counted only after the new file is in the `<audio>` element), skip
+  reporting. Screens: Playsesh section in `playlists-view.js` (3 shown, "Show all (N)", "Start new", "· playing" /
+  "· adding picks"), new `views/playsesh-view.js` (Play, songs with "skipped N×", "Remove from this Playsesh",
+  ⋮ Keep as playlist / Delete Playsesh). Icon `history`. `sw.js` SHELL_FILES updated.
+
+### How it was tested
+- `tests/pwa/playsesh-records.test.js` (13 tests): day change, replay makes current, pick order without duplicates,
+  skip limit / reset / 0 = never, naming, top artists. PWA suite 78/78, scripts suite passes.
+- `desktop/tests/playsesh-settings.test.js` (4 tests, in-memory repository): default, range checks, damaged value,
+  manifest field. The other desktop suites could not run in this worktree (no `node_modules`; `better-sqlite3`
+  and `qrcode-generator` missing); run `npm test` in `desktop/` where dependencies are installed.
+- Not yet run in a browser or on the phone.
+
+### Still to do (owner)
+- Run the full desktop suite (`cd desktop && npm test`) where dependencies are installed.
+- Real-phone check: pick songs → after 30 s a "Today" Playsesh appears; songs that just follow are not added;
+  replay it (order kept, repeats); skip one song 3 times → it leaves; change the number on the computer, sync,
+  check again; next day a new Playsesh starts; "Start new" works; Keep as playlist syncs to the computer.
+- Upgrade check: an installed phone with database version 2 opens fine after the update (store added on upgrade).

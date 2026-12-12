@@ -365,6 +365,23 @@ p {
   gap: 12px;
 }
 
+/* The Playlists heading sits below the Playsesh section on the same screen. */
+.playlists-heading {
+  margin-top: 24px;
+}
+
+/* A text-only button, e.g. "Show all (12)" under the Playsesh list. */
+.link-button {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* ---------- Progress bars ---------- */
 
 .progress-bar {

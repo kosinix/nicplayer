@@ -66,6 +66,7 @@ fully offline player that syncs while it is on the same Wi-Fi as the desktop.
 | Deleted songs | Setting "Remove songs deleted on the computer", default on; a song **playing** keeps its file until the next sync (Phase 5). |
 | Remove from phone | Sticks (`keepOffPhone`): Sync never re-downloads it; "On your computer only" list with Download (Phase 5). |
 | Phone playlists | IndexedDB `playlists` (database version 2), `changedOnPhone` until sent; manifest replaces the rest (Phase 5). |
+| Playsesh | Phone-only automatic playlists of picked songs, one per calendar day, replayed in pick order; IndexedDB `playseshes` (database version 3, so Radio's neighbors store becomes version 4). Skip limit (default 3) is a desktop setting sent as manifest `phoneSettings` (2026-12-12, completed.MD "Playsesh"). |
 
 ---
 
@@ -410,6 +411,10 @@ update test 0.2.1 → 0.2.2 (0.2.1 must be installed by hand once).
 
 **Next:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
 (§11.3), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).
+
+### 11.2b Playsesh: built 2026-12-12, real-phone check pending
+See completed.MD "Playsesh" for the rules and the owner's checklist. Owner still to do: full desktop `npm test`
+(the worktree it was built in had no `node_modules`) and the real-phone check.
 
 ### 11.3 Deferred: Radio (Phases 6–7), notes for later
 - Tables `neighbors` and `mix_cache` exist (no repository functions); the manifest sends `neighbors: {}`
