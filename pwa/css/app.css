@@ -558,6 +558,13 @@ p {
   background: linear-gradient(180deg, #2A2214 0%, var(--background) 55%);
 }
 
+/* The screen scrolls instead of squeezing its parts. Without this, a long
+   Up next list makes the column shrink its children to fit: the 44px seek bar
+   collapses to its 4px track and the times slide up under the thumb. */
+.now-playing > * {
+  flex-shrink: 0;
+}
+
 .now-top {
   display: flex;
   align-items: center;
