@@ -88,11 +88,12 @@ export async function deleteTrack(context, track) {
 }
 
 /**
- * Opens the ⋮ menu for a song.
+ * Opens the menu for a song (⋮ button or right-click).
  * options.onPlay: plays the song in its list (Library order, playlist order, ...).
  * options.extraItems: more menu items, added at the end (e.g. "Remove from playlist").
+ * options.point, options.returnFocusTo: passed to openPopupMenu (right-click).
  */
-export function openTrackMenu(context, anchorElement, track, { onPlay, extraItems = [] }) {
+export function openTrackMenu(context, anchorElement, track, { onPlay, extraItems = [], point, returnFocusTo }) {
   const items = [
     { label: 'Play', icon: 'play', onSelect: onPlay },
     { label: 'Play next', icon: 'next', onSelect: () => {
@@ -107,5 +108,5 @@ export function openTrackMenu(context, anchorElement, track, { onPlay, extraItem
   if (extraItems.length > 0) {
     items.push('separator', ...extraItems);
   }
-  openPopupMenu(anchorElement, items);
+  openPopupMenu(anchorElement, items, { point, returnFocusTo });
 }

@@ -6,7 +6,7 @@ import { askForText, confirmAction } from '../dialogs.js';
 import { createButton, createElement } from '../dom.js';
 import { createArtwork, formatDuration } from '../format.js';
 import { createIcon } from '../icons.js';
-import { createMoreButton, markPlayingTrack } from '../track-components.js';
+import { attachTrackContextMenu, createMoreButton, createNowPlayingBadge, createTrackTitle, markPlayingTrack } from '../track-components.js';
 
 function describeSongCount(count) {
   if (count === 1) {
@@ -175,7 +175,8 @@ export function createPlaylistsView(context) {
       icon: 'close',
       onSelect: () => removeTrack(playlist, index),
     };
-    const moreButton = createMoreButton(context, track, () => playFrom(index, { shuffle: false }), [removeItem]);
+    const playThisTrack = () => playFrom(index, { shuffle: false });
+    const moreButton = createMoreButton(context, track, playThisTrack, [removeItem]);
 
     let artistText = track.artist;
     if (artistText === '') {
@@ -183,16 +184,27 @@ export function createPlaylistsView(context) {
     }
 
     const row = createElement('div', { className: 'playlist-track-row', attributes: { 'data-track-id': track.id } }, [
-      createElement('span', { className: 'playlist-track-number', text: String(index + 1) }),
+      // The number gives way to the equalizer badge while this song plays.
+      createElement('span', { className: 'playlist-track-number' }, [
+        createElement('span', { className: 'playlist-track-number-text', text: String(index + 1) }),
+        createNowPlayingBadge(14),
+      ]),
       createArtwork(track, 'artwork-small'),
       createElement('div', { className: 'playlist-track-text' }, [
-        createElement('div', { className: 'track-title', text: track.title }),
+        createTrackTitle(track),
         createElement('div', { className: 'track-artist', text: artistText }),
       ]),
       createElement('span', { className: 'track-row-cell', text: formatDuration(track.durationSec) }),
       createElement('div', { className: 'playlist-track-actions' }, [moveUpButton, moveDownButton, moreButton]),
     ]);
-    row.addEventListener('dblclick', () => playFrom(index, { shuffle: false }));
+    row.addEventListener('dblclick', playThisTrack);
+    // Right-click: the same menu as ⋮, "Remove from playlist" included.
+    attachTrackContextMenu(context, row, track, {
+      onPlay: playThisTrack,
+      extraItems: [removeItem],
+      moreButton,
+      primaryButton: moreButton,
+    });
     return row;
   }
 

@@ -408,6 +408,40 @@ After an app update, an older bundled yt-dlp is updated again at startup (downlo
 workflow now uploads `latest.yml` and the `.blockmap`. Owner still to do: look at the Settings panel, then the real
 update test 0.2.1 → 0.2.2 (0.2.1 must be installed by hand once).
 
+### 11.3 Library page design review (2026-12-12, finished)
+**Finished on 2026-12-12 at the owner's request after phase 3.** Built on branch `library-accessibility`: phases
+1–3, the "#" column with click to play, and the animated equalizer (completed.MD has a section for each). **Not built:**
+phase 4 (View menu items, "Date added" naming, the dashed empty-state border), sortable column headers and
+multi-select. They are listed below in case they come back.
+
+A review of the desktop Library page against Apple's Human Interface Guidelines (apple-design skill) produced a
+four-phase plan. **Phase 1 (accessibility) is built** on branch `library-accessibility` (completed.MD, "Library
+design review, phase 1"). Still to do, in order:
+
+- **Phase 2 is built (2026-12-12)** except sortable headers, which the owner left out (completed.MD, "Library
+  design review, phase 2"). Also built: the "#" column with click to play, and the animated equalizer. The original
+  phase 2 notes follow for reference:
+- **Phase 2, desktop conventions (original plan)** (`popup-menu.js`, `library-view.js`, `track-components.js`, `app.css`; also
+  affects Recently added and playlists, so check those):
+  - Right-click on a row or card opens the same menu as ⋮ (`openPopupMenu` must accept a point, not only an anchor).
+  - Clickable column headers (Title, Artist, Time, Added) with a direction arrow and `aria-sort`; clicking again
+    reverses; the sort dropdown stays for the grid and follows the headers; remember key + direction in
+    `localStorage`; add Time as a sort key.
+  - Selection and keyboard: list as `role="grid"` with a roving `tabindex`; ↑/↓ move, Enter plays, Shift+F10 or the
+    Menu key opens the menu, Delete runs "Delete from library…"; single click selects (persistent highlight),
+    **but** since 2026-12-12 a single click on a Library row plays it (the owner's choice, see completed.MD "Library
+    list: # column"), so selection needs another gesture (e.g. click the row's empty area with Ctrl, or keyboard
+    only); ask the owner. Later: Ctrl/Shift multi-select for "Add to playlist".
+- **Phase 3, search and robustness** (`library-view.js`): count "12 of 340 songs" while searching; Esc clears,
+  Ctrl+F focuses; sticky header + toolbar; reuse row elements by track id instead of rebuilding, debounce search
+  ~80 ms, keep focus on the row after Edit (next row after Delete); empty states get buttons ("Download a song",
+  "Clear search", "Try again").
+- **Phase 4, menu and polish**: View menu items "as Grid" (Ctrl+1), "as List" (Ctrl+2), "Sort by" submenu, Find
+  (Ctrl+F) over IPC (`app-menu.js`, `main.js`, `preload.cjs`, update `app-menu.test.js`); "Date added" for both the
+  sort option and the column; drop the dashed border on `.empty-state`.
+- Left out on purpose: resizable columns, browse by artist. Dark-only appearance is a deliberate choice (media app);
+  do not add an in-app appearance switch.
+
 **Next:** every phase is done except Radio (deferred). Ask the owner what comes next: bring Radio back
 (§11.3), or more polish (e.g. a smaller ffmpeg build to shrink the 279 MB installer).
 

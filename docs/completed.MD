@@ -982,3 +982,165 @@ tests/pwa/about-page.test.js      NEW (4 tests): runs the real sw.js in node:vm 
 - Real update test: release 0.2.1 (install it by hand once, since 0.2.0 has no updater), then release and publish
   0.2.2 and check: badge appears, Restart installs and reopens 0.2.2 with the library and pairing intact; quitting
   instead also installs; with "Update automatically" off nothing happens until the buttons are used.
+
+## Library design review, phase 1: accessibility (built 2026-12-12, branch `library-accessibility`)
+
+**Goal:** the first of four phases from a design review of the desktop Library page against Apple's Human Interface
+Guidelines (the plan, with phases 2–4, is in handoff.md §11.3). Phase 1 fixes the accessibility findings.
+
+### Installed
+Nothing.
+
+### What was built
+- **The playing song is no longer shown by color alone** (`accessibility.md › Convey information with more than
+  color alone`). `track-components.js` adds `createNowPlayingBadge()` (an amber disc with a new `nowPlaying`
+  equalizer icon in `icons.js`) and `createTrackTitle()` (the title with a "Now playing: " label only screen
+  readers hear). Both are hidden by CSS until the element has `.is-playing`. `markPlayingTrack()` now also sets
+  `aria-current="true"`. Cards: badge bottom-left of the art (the hover play button stays bottom-right). List
+  rows: badge centered on the 40 px art (the hover play overlay covers it). Playlist rows: the badge replaces the
+  row number. The Download screen's "Recently added" grid gets it too (same card component).
+- **Pressed toggles have a background**, not just an amber icon: `--control-selected` #3A3E46 (amber on it
+  5.26:1). This covers Grid/List and the player bar's Shuffle/Repeat.
+- **Control borders reach 3:1**: new `--control-border` #6B717C (3.78:1 on `--background`, 3.44:1 on `--panel`,
+  3.09:1 on `--panel-raised`) for buttons, inputs, selects, the search and URL boxes, the segmented control and
+  dialog choices. `--border` #3A3E46 (1.73:1) stays for decorative lines only.
+- **Row hover** uses `--panel-raised` instead of `--panel` (Library list and playlist rows).
+- **Focus is light, not amber**: `:focus-visible` outline and the focus border of inputs, the search box and the
+  URL box use `--text`. Amber is kept for "playing now" and primary actions.
+- **Windows High Contrast**: an `@media (forced-colors: active)` block gives pressed toggles and hovered rows a
+  `Highlight` outline, and the badge and play overlay system colors.
+
+### How it was tested
+- Desktop tests: 168 pass.
+- Contrast figures computed with the apple-design skill's `contrast.mjs` from the hex values.
+- The card, row, toolbar and pressed toggle were rendered offscreen in Electron with the real CSS and components
+  and checked on a screenshot; the playing title's text reads "Now playing: <title>" and both the card and the row
+  carry `aria-current`.
+
+### Still to do (owner)
+- Look at it in `npm start`: play a song and check Library grid, Library list, a playlist and Download → Recently
+  added; tab through the Library to see the new focus ring; optionally turn on a Windows contrast theme.
+
+## Library list: "#" column and click to play (built 2026-12-12, branch `library-accessibility`)
+
+The owner's design for the Library list view.
+
+### Installed
+Nothing.
+
+### What was built
+- A first column "#" with the row's position in the list as shown (search and sort applied), heading "#".
+- The cell is a button (`createTrackNumberButton()` in `track-components.js`); CSS picks what it shows:
+
+  | Row | Not hovered | Hovered (or button focused) |
+  |---|---|---|
+  | Not the current song | number | play icon |
+  | Current song, playing | equalizer (amber) | pause icon |
+  | Current song, paused | equalizer (amber) | play icon |
+
+- A single click anywhere on the row plays it from that position (the visible list becomes the queue); on the
+  current song it pauses or resumes. The ⋮ button is excluded, and the second click of a double-click is ignored
+  (it would pause the song the first click started). The old double-click handler is gone; rows use
+  `user-select: none`.
+- The list art is plain artwork now (no play overlay, no badge): the "#" cell does that job. Cards keep their badge.
+- `updateTrackRowPlayback(container, trackId, isPlaying)` marks the current row, sets `.is-paused`, and keeps the
+  button label "Play <title>" / "Pause <title>" right. The Library calls it on `trackchange` and `statechange`.
+
+### How it was tested
+- Desktop tests: 168 pass.
+- Offscreen Electron harness with the real components and CSS and a fake player: clicks on a row play it, the
+  second click of a double-click and clicks on ⋮ are ignored, a click on the current row toggles; real mouse hover
+  (sendInputEvent) screenshots of the three states above match the table.
+
+### Still to do (owner)
+- Try it in `npm start`: Library → List, hover, click, pause from the row and from the player bar.
+
+## Animated equalizer (built 2026-12-12, branch `library-accessibility`)
+
+The equalizer icon of the current song (list "#" cell, card badge, playlist row) bounces while audio plays: each
+bar scales from its bottom edge (`@keyframes equalizer-bar`, 0.6–1 s per bar, different phases). `app.js` toggles
+`.audio-is-playing` on `<html>` from the player's `statechange`, so the icon stands still when paused, on every
+screen. Inside `@media (prefers-reduced-motion: no-preference)`, so it stays still when Windows animation effects are
+off. Checked in an offscreen Electron harness: the bars' transforms change over time while playing, and are `none`
+when paused and with reduced motion emulated. Desktop tests: 168 pass.
+
+## Library design review, phase 2: right-click and keyboard (built 2026-12-12, branch `library-accessibility`)
+
+Phase 2 of the plan in handoff.md §11.3, **without sortable column headers** (the owner left those out).
+
+### Installed
+Nothing.
+
+### What was built
+- **Right-click menu** (`context-menus.md › Support context menus consistently throughout your app`):
+  `attachTrackContextMenu()` in `track-components.js` gives Library rows, Library and "Recently added" cards, and
+  playlist rows (with "Remove from <playlist>") the same menu as their ⋮ button. A mouse right-click opens it at the
+  pointer (`openPopupMenu(..., { point })`, flipped left/up near the window edge). Shift+F10 and the Menu key fire
+  the same `contextmenu` event with `button === -1` (checked in Electron), and then it opens under the ⋮ button.
+  Escape gives focus back to what had it (`returnFocusTo`).
+- **Menu keys** (`popup-menu.js`): ↑/↓ move between items and wrap around; Home/End go to the first/last item.
+- **Library list keyboard** (`library-view.js`): the list is one Tab stop (a roving `tabindex` on the "#" buttons;
+  ⋮ buttons are `tabindex=-1`). ↑/↓, Page Up/Down (10 rows), Home and End move between rows, and Tab returns to the
+  last row used. Inside a row (`createTrackRow`): → moves to ⋮ and ← moves back, Delete runs "Delete from library…"
+  (the confirmation opens with Cancel focused), Enter/Space on "#" plays or pauses. The focused row is highlighted
+  like a hovered one (`.track-row:focus-within`).
+- Selection: the owner's click-to-play rule stays. There is no separate selected state: the focused row plays the
+  part. Multi-select is not built.
+
+### How it was tested
+- Desktop tests: 168 pass. `node --check` on every changed module.
+- Offscreen Electron harness running the real Library view (fake library and player), driven by real keyboard and
+  mouse input (`sendInputEvent`): the Tab order, the arrow, page and Home/End keys, ←/→, Shift+F10 with ↓ in the
+  menu, Escape giving focus back, Delete opening the dialog, and right-click on a row and a card at the pointer.
+  The harness found one fault: the tab stop only moved in `focusin`, which Chromium delays while the window is in
+  the background. The arrow handler now moves it as well. After the fix, 4 of 4 runs passed.
+- Playlist rows were not driven in the harness (they need the playlist API). They use the same function as rows
+  and cards.
+
+### Still to do (owner)
+- In `npm start`: right-click a song in the Library (grid and list), in a playlist and in Recently added; use the
+  Library list with the keyboard only.
+
+## Library design review, phase 3: search and robustness (built 2026-12-12, branch `library-accessibility`)
+
+The last phase the owner asked for. The design review ends here: phase 4 (View menu, "Date added" naming, the
+dashed empty-state border) and sortable column headers were not built.
+
+### Installed
+Nothing.
+
+### What was built (`library-view.js`, `track-components.js`, `app.css`)
+- **Count while searching:** "12 of 340 songs" (`describeCount()`), in an `aria-live="polite"` element so screen
+  readers hear it.
+- **Search keys:** Esc empties the search (and does nothing when it is already empty); Ctrl+F focuses and selects
+  the search box while the Library is on screen and no dialog is open. Search redraws 80 ms after the last key.
+- **Header stays at the top:** title, count, search, sort and layout controls are in `.library-sticky-top`
+  (`position: sticky`, with the page background). `scroll-padding-top: 170px` on the scroll container while the
+  Library is shown, so rows reached with ↑/↓ never end up under it.
+- **Cards and rows are reused:** kept by track id and rebuilt only when the song changed (title, artist, file
+  hash, art, duration, date: `describeTrackForCache()`); removed songs are dropped from the cache. Row numbers are
+  updated with `setTrackRowNumber()`. Play looks up the song's position at click time (`playFromTrack()`), so a
+  reused row always plays from the right place.
+- **Focus survives redraws:** when focus belonged to the list or grid (including its menus and the Edit/Delete
+  dialogs), a redraw puts it back on the same song, or on the song now at its old position (the next one after a
+  delete). It never takes focus from the search box or another control. The focused element is also read at the
+  start of each redraw, not only from focus events (Chromium delays those in background windows).
+- **Empty states have a button:** "Try again" (load error, `library.reload()`), "Download a song" (empty library,
+  `context.navigate('download')`), "Clear search" (no match).
+
+### How it was tested
+- Desktop tests: 168 pass. `node --check` on the changed modules.
+- Electron harness (offscreen rendering) running the real Library view and `LibraryStore` with a fake API, the
+  real Delete and Edit dialogs, and real key events. Checked:
+  - Search: the debounce, "20 of 40 songs", Esc, "Clear search" and Ctrl+F.
+  - The band stays at the top after scrolling 900 px, and the focused row stays below it while ↓/↑ go 12 rows.
+  - Delete from the keyboard moves focus to the next song. Edit from the Shift+F10 menu keeps focus on the edited
+    song.
+  - "#" plays the right song after a delete. The load error leads to "Try again", and the list comes back.
+  - A row is the same DOM node after a search is typed and cleared, and row numbers follow the search.
+- The harness needed offscreen rendering (`offscreen: true`, `backgroundThrottling: false`): in a hidden window
+  Chromium delayed the 80 ms timer and the dialog's `close` event.
+
+### Still to do (owner)
+- In `npm start`: search (count, Esc, Ctrl+F), scroll a long list (the header stays), delete and edit a song from
+  the list with the keyboard and with the mouse, and check where focus lands.

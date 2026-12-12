@@ -53,6 +53,15 @@ const ICONS = {
       ['path', { d: 'M11 10h1v4' }],
     ],
   },
+  // Three bars of an equalizer: marks the song that is playing now.
+  nowPlaying: {
+    filled: true,
+    shapes: [
+      ['rect', { x: 4, y: 9, width: 4, height: 11, rx: 1 }],
+      ['rect', { x: 10, y: 4, width: 4, height: 16, rx: 1 }],
+      ['rect', { x: 16, y: 12, width: 4, height: 8, rx: 1 }],
+    ],
+  },
   close: { shapes: [['path', { d: 'M6 6l12 12M18 6 6 18' }]] },
   more: { filled: true, shapes: [['circle', { cx: 12, cy: 5, r: 1.8 }], ['circle', { cx: 12, cy: 12, r: 1.8 }], ['circle', { cx: 12, cy: 19, r: 1.8 }]] },
   list: { shapes: [['path', { d: 'M8 6h13M8 12h13M8 18h13' }], ['path', { d: 'M3 6h.01M3 12h.01M3 18h.01' }]] },

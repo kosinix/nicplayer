@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildAboutBoxOptions, buildAppMenuTemplate } from './app-menu.js';
+import { buildTextContextMenuTemplate } from './text-context-menu.js';
 import { findMissingBinaries } from './binaries.js';
 import { openDatabase } from './database/open-database.js';
 import {
@@ -115,6 +116,16 @@ function createMainWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
+  });
+
+  // Right-click in a text box: Cut, Copy, Paste, Select all.
+  mainWindow.webContents.on('context-menu', (event, params) => {
+    const template = buildTextContextMenuTemplate(params);
+    if (template === null) {
+      return;
+    }
+    const textMenu = Menu.buildFromTemplate(template);
+    textMenu.popup({ window: mainWindow });
   });
 
   mainWindow.loadFile(rendererHtmlPath);
