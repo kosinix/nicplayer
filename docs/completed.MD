@@ -1270,6 +1270,11 @@ Nothing.
   `desktop-search.webp` (full width, new `.screenshot-wide`) and `desktop-library.webp`, beside the pairing one.
   The old `desktop-download.webp` (link form before the tabs) was removed. Merged to master and released as
   **0.6.0** (minor version for the new feature) on 2026-12-12; the about page deployed with that push.
+- **Release build fix (2026-12-12):** the first v0.6.0 build failed in "Download the bundled programs": GitHub's
+  "latest release" of yt-dlp/FFmpeg-Builds had become a dated autobuild with only versioned file names, so
+  `/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip` answered 404. `fetch-binaries.js` now uses
+  `/releases/download/latest/` (the release *tagged* `latest`, checksum verified). Nothing had been published, so
+  the v0.6.0 tag was moved to the fixed commit (owner's choice) and the rebuild succeeded.
 
 ### Still to do (owner)
 - Listen to a preview; check that the music player and a preview never play together.
