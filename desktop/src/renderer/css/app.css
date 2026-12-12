@@ -17,7 +17,15 @@
   --panel: #1B1D22;
   --panel-raised: #23262C;
   --panel-quiet: #17191D;
+  /* Decorative lines: panel edges, separators, menu dividers. */
   --border: #3A3E46;
+  /* The edge of a control people interact with (inputs, bordered buttons).
+     At least 3:1 against every surface it sits on: 3.78:1 on --background,
+     3.44:1 on --panel, 3.09:1 on --panel-raised. */
+  --control-border: #6B717C;
+  /* Background of a toggle that is on (aria-pressed), so "on" is not shown
+     by the amber icon alone. Amber on it: 5.26:1. */
+  --control-selected: #3A3E46;
   --text: #ECEDEF;
   --text-secondary: #B4B9C2;
   --text-muted: #8A909A;
@@ -75,8 +83,10 @@ a:hover,
   color: var(--accent-hover);
 }
 
+/* The focus ring is light, not amber: amber means "playing now" and the
+   primary action, so it stays free for that. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
 }
 
@@ -251,7 +261,7 @@ a:hover,
   gap: 8px;
   min-height: 40px;
   padding: 0 16px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   background: transparent;
   color: var(--text);
@@ -315,10 +325,12 @@ a:hover,
 .icon-button.bordered {
   width: 44px;
   height: 44px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
 }
 
-.icon-button[aria-pressed='true'] {
+.icon-button[aria-pressed='true'],
+.icon-button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--control-selected);
   color: var(--accent);
 }
 
@@ -341,7 +353,7 @@ a:hover,
 .select-input {
   min-height: 40px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-small);
   background: var(--background);
   color: var(--text);
@@ -354,7 +366,7 @@ a:hover,
 
 .text-input:focus,
 .select-input:focus {
-  border-color: var(--accent);
+  border-color: var(--text);
   outline: none;
 }
 
@@ -484,14 +496,14 @@ a:hover,
   gap: 10px;
   min-height: 48px;
   padding: 0 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   background: var(--background);
   color: var(--text-muted);
 }
 
 .url-box:focus-within {
-  border-color: var(--accent);
+  border-color: var(--text);
 }
 
 .url-box input {
@@ -735,6 +747,60 @@ a:hover,
   color: var(--accent);
 }
 
+/* "Now playing": an equalizer badge plus a label for screen readers, so the
+   playing song is not marked by the amber title alone. Both are hidden until
+   markPlayingTrack() adds .is-playing. */
+.now-playing-label {
+  display: none;
+}
+
+.is-playing .now-playing-label {
+  display: inline-block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.now-playing-badge {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.is-playing .now-playing-badge {
+  display: flex;
+}
+
+/* Card: a small amber disc in the bottom-left corner of the art (the play
+   button that appears on hover sits bottom-right). */
+.track-card-art-button .now-playing-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* List row: the same amber disc, centered on the small art. On hover the play
+   overlay, which comes later in the button, is drawn over it. */
+.track-row-art-button .now-playing-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 .track-list {
   display: flex;
   flex-direction: column;
@@ -760,7 +826,7 @@ a:hover,
 }
 
 .track-row:hover {
-  background: var(--panel);
+  background: var(--panel-raised);
 }
 
 .track-row-art-button {
@@ -818,14 +884,14 @@ a:hover,
   gap: 8px;
   min-height: 40px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   background: var(--background);
   color: var(--text-muted);
 }
 
 .search-box:focus-within {
-  border-color: var(--accent);
+  border-color: var(--text);
 }
 
 .search-box input {
@@ -840,7 +906,7 @@ a:hover,
 
 .segmented {
   display: flex;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   overflow: hidden;
 }
@@ -930,13 +996,18 @@ a:hover,
 }
 
 .playlist-track-row:hover {
-  background: var(--panel);
+  background: var(--panel-raised);
 }
 
 .playlist-track-number {
+  display: flex;
+  justify-content: flex-end;
   font-size: 13px;
   color: var(--text-muted);
-  text-align: right;
+}
+
+.is-playing .playlist-track-number-text {
+  display: none;
 }
 
 .playlist-track-actions {
@@ -1205,7 +1276,7 @@ dialog.app-dialog::backdrop {
   align-items: center;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   background: transparent;
   color: var(--text);
@@ -1342,4 +1413,37 @@ dialog.app-dialog::backdrop {
 
 .settings-help:empty {
   display: none;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Windows High Contrast (forced colors)                                     */
+/* ------------------------------------------------------------------------- */
+
+/* Windows replaces our colors with the user's theme and drops backgrounds,
+   so states drawn with a background or the accent color need another cue. */
+@media (forced-colors: active) {
+  .icon-button[aria-pressed='true'],
+  .icon-button[aria-pressed='true']:hover:not(:disabled) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .track-row:hover,
+  .playlist-track-row:hover,
+  .nav-button:hover {
+    outline: 1px solid Highlight;
+  }
+
+  .now-playing-badge {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .play-overlay {
+    forced-color-adjust: none;
+    background: ButtonFace;
+    color: ButtonText;
+    border: 1px solid ButtonText;
+  }
 }

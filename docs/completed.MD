@@ -982,3 +982,41 @@ tests/pwa/about-page.test.js      NEW (4 tests): runs the real sw.js in node:vm 
 - Real update test: release 0.2.1 (install it by hand once, since 0.2.0 has no updater), then release and publish
   0.2.2 and check: badge appears, Restart installs and reopens 0.2.2 with the library and pairing intact; quitting
   instead also installs; with "Update automatically" off nothing happens until the buttons are used.
+
+## Library design review, phase 1: accessibility (built 2026-12-12, branch `library-accessibility`)
+
+**Goal:** the first of four phases from a design review of the desktop Library page against Apple's Human Interface
+Guidelines (the plan, with phases 2–4, is in handoff.md §11.3). Phase 1 fixes the accessibility findings.
+
+### Installed
+Nothing.
+
+### What was built
+- **The playing song is no longer shown by color alone** (`accessibility.md › Convey information with more than
+  color alone`). `track-components.js` adds `createNowPlayingBadge()` (an amber disc with a new `nowPlaying`
+  equalizer icon in `icons.js`) and `createTrackTitle()` (the title with a "Now playing: " label only screen
+  readers hear). Both are hidden by CSS until the element has `.is-playing`. `markPlayingTrack()` now also sets
+  `aria-current="true"`. Cards: badge bottom-left of the art (the hover play button stays bottom-right). List
+  rows: badge centered on the 40 px art (the hover play overlay covers it). Playlist rows: the badge replaces the
+  row number. The Download screen's "Recently added" grid gets it too (same card component).
+- **Pressed toggles have a background**, not just an amber icon: `--control-selected` #3A3E46 (amber on it
+  5.26:1). This covers Grid/List and the player bar's Shuffle/Repeat.
+- **Control borders reach 3:1**: new `--control-border` #6B717C (3.78:1 on `--background`, 3.44:1 on `--panel`,
+  3.09:1 on `--panel-raised`) for buttons, inputs, selects, the search and URL boxes, the segmented control and
+  dialog choices. `--border` #3A3E46 (1.73:1) stays for decorative lines only.
+- **Row hover** uses `--panel-raised` instead of `--panel` (Library list and playlist rows).
+- **Focus is light, not amber**: `:focus-visible` outline and the focus border of inputs, the search box and the
+  URL box use `--text`. Amber is kept for "playing now" and primary actions.
+- **Windows High Contrast**: an `@media (forced-colors: active)` block gives pressed toggles and hovered rows a
+  `Highlight` outline, and the badge and play overlay system colors.
+
+### How it was tested
+- Desktop tests: 168 pass.
+- Contrast figures computed with the apple-design skill's `contrast.mjs` from the hex values.
+- The card, row, toolbar and pressed toggle were rendered offscreen in Electron with the real CSS and components
+  and checked on a screenshot; the playing title's text reads "Now playing: <title>" and both the card and the row
+  carry `aria-current`.
+
+### Still to do (owner)
+- Look at it in `npm start`: play a song and check Library grid, Library list, a playlist and Download → Recently
+  added; tab through the Library to see the new focus ring; optionally turn on a Windows contrast theme.

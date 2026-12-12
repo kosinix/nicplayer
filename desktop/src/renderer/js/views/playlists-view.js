@@ -6,7 +6,7 @@ import { askForText, confirmAction } from '../dialogs.js';
 import { createButton, createElement } from '../dom.js';
 import { createArtwork, formatDuration } from '../format.js';
 import { createIcon } from '../icons.js';
-import { createMoreButton, markPlayingTrack } from '../track-components.js';
+import { createMoreButton, createNowPlayingBadge, createTrackTitle, markPlayingTrack } from '../track-components.js';
 
 function describeSongCount(count) {
   if (count === 1) {
@@ -183,10 +183,14 @@ export function createPlaylistsView(context) {
     }
 
     const row = createElement('div', { className: 'playlist-track-row', attributes: { 'data-track-id': track.id } }, [
-      createElement('span', { className: 'playlist-track-number', text: String(index + 1) }),
+      // The number gives way to the equalizer badge while this song plays.
+      createElement('span', { className: 'playlist-track-number' }, [
+        createElement('span', { className: 'playlist-track-number-text', text: String(index + 1) }),
+        createNowPlayingBadge(14),
+      ]),
       createArtwork(track, 'artwork-small'),
       createElement('div', { className: 'playlist-track-text' }, [
-        createElement('div', { className: 'track-title', text: track.title }),
+        createTrackTitle(track),
         createElement('div', { className: 'track-artist', text: artistText }),
       ]),
       createElement('span', { className: 'track-row-cell', text: formatDuration(track.durationSec) }),
